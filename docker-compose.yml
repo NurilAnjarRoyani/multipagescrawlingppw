@@ -1,20 +1,20 @@
-﻿services:
+services:
   mysql:
     image: mysql:8.4
     container_name: ppw-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: 
-      MYSQL_DATABASE: 
-      MYSQL_USER: 
-      MYSQL_PASSWORD: 
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ppw_pagerank}
+      MYSQL_USER: ${MYSQL_USER:-ppw_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-ppw_password}
       TZ: Asia/Jakarta
     ports:
-      - ":3306"
+      - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p{MYSQL_ROOT_PASSWORD} --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -28,13 +28,13 @@
     environment:
       TZ: Asia/Jakarta
       PORT: 5000
-      FLASK_DEBUG: 
-      SECRET_KEY: 
+      FLASK_DEBUG: ${FLASK_DEBUG:-0}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-prod}
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_USER: 
-      DB_PASSWORD: 
-      DB_NAME: 
+      DB_USER: ${MYSQL_USER:-ppw_user}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-ppw_password}
+      DB_NAME: ${MYSQL_DATABASE:-ppw_pagerank}
       SCRIPT_NAME: /pagerank
     depends_on:
       mysql:
@@ -64,7 +64,7 @@
       - pagerank
       - bibliometrik
     ports:
-      - ":80"
+      - "${PUBLIC_PORT:-9024}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/index.html:/usr/share/nginx/html/index.html:ro
