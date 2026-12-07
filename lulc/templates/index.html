@@ -624,8 +624,14 @@
       kopling_bibliografis: { max: 'coupling-max', minw: 'coupling-minw', cluster: 'coupling-cluster', labels: 'coupling-labels', stats: 'coupling-stats' },
     };
 
+    const TAB_GRAPH = {
+      'ko-sitasi': 'ko_sitasi',
+      'sitasi-langsung': 'sitasi_langsung',
+      'kopling': 'kopling_bibliografis',
+    };
+
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
@@ -633,18 +639,16 @@
         document.getElementById('tab-' + tabId).classList.add('active');
 
         if (!DATA_READY) return;
-        if (tabId === 'ko-sitasi' && !loadedTabs.has(tabId)) {
+        const graphKey = TAB_GRAPH[tabId];
+        if (graphKey && !loadedTabs.has(tabId)) {
           loadedTabs.add(tabId);
-          loadGraph('ko_sitasi');
-        } else if (tabId === 'sitasi-langsung' && !loadedTabs.has(tabId)) {
-          loadedTabs.add(tabId);
-          loadGraph('sitasi_langsung');
-        } else if (tabId === 'kopling' && !loadedTabs.has(tabId)) {
-          loadedTabs.add(tabId);
-          loadGraph('kopling_bibliografis');
+          await loadGraph(graphKey);
+        } else if (graphKey) {
+          const plotId = `plot-${graphKey}`;
+          if (document.getElementById(plotId)?.data) Plotly.Plots.resize(plotId);
         } else if (tabId === 'tabel' && !loadedTabs.has(tabId)) {
           loadedTabs.add(tabId);
-          loadTable();
+          await loadTable();
         }
         window.dispatchEvent(new Event('resize'));
       });
@@ -657,25 +661,33 @@
 
     async function loadGraph(graphKey) {
       const ui = GRAPH_UI[graphKey];
-      const maxNodes = document.getElementById(ui.max).value;
-      const minW = ui.minw ? document.getElementById(ui.minw).value : 1;
-      const clusterEl = document.getElementById(ui.cluster);
-      const clusterVal = clusterEl.value;
-      const labelsVal = document.getElementById(ui.labels).checked ? '1' : '0';
+      const statsEl = document.getElementById(ui.stats);
+      try {
+        statsEl.textContent = 'Memuat graf...';
+        const maxNodes = document.getElementById(ui.max).value;
+        const minW = ui.minw ? document.getElementById(ui.minw).value : 1;
+        const clusterEl = document.getElementById(ui.cluster);
+        const clusterVal = clusterEl.value;
+        const labelsVal = document.getElementById(ui.labels).checked ? '1' : '0';
 
-      const url = `${BASE}/api/graph/${graphKey}?max_nodes=${maxNodes}&min_weight=${minW}&cluster=${encodeURIComponent(clusterVal)}&labels=${labelsVal}`;
-      const res = await fetch(url);
-      const payload = await res.json();
+        const url = `${BASE}/api/graph/${graphKey}?max_nodes=${maxNodes}&min_weight=${minW}&cluster=${encodeURIComponent(clusterVal)}&labels=${labelsVal}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = await res.json();
 
-      if (payload.figure) {
-        Plotly.react(`plot-${graphKey}`, payload.figure.data, payload.figure.layout, { responsive: true });
+        if (payload.figure) {
+          Plotly.react(`plot-${graphKey}`, payload.figure.data, payload.figure.layout, { responsive: true });
+        }
+        statsEl.textContent =
+          `Menampilkan ${payload.stats.shown_nodes}/${payload.stats.total_nodes} simpul, ` +
+          `${payload.stats.shown_edges}/${payload.stats.total_edges} sisi`;
+
+        populateClusterFilter(clusterEl, payload.clusters, clusterVal);
+        renderClusterEditor(graphKey, payload.clusters);
+      } catch (err) {
+        console.error('Gagal memuat graf', graphKey, err);
+        statsEl.textContent = 'Gagal memuat graf. Coba klik "Terapkan Filter" lagi.';
       }
-      document.getElementById(ui.stats).textContent =
-        `Menampilkan ${payload.stats.shown_nodes}/${payload.stats.total_nodes} simpul, ` +
-        `${payload.stats.shown_edges}/${payload.stats.total_edges} sisi`;
-
-      populateClusterFilter(clusterEl, payload.clusters, clusterVal);
-      renderClusterEditor(graphKey, payload.clusters);
     }
 
     function populateClusterFilter(selectEl, clusters, currentVal) {
