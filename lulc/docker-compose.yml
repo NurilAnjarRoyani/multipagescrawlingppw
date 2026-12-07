@@ -1,0 +1,11 @@
+services:
+  bibliometrik-dashboard:
+    build: .
+    ports:
+      - "9024:5000"
+    environment:
+      - TZ=Asia/Jakarta
+      - PORT=5000
+    volumes:
+      - ./hasil_slr:/app/hasil_slr
+    restart: unless-stopped

@@ -1,0 +1,29 @@
+{
+  "input_csv": "hasil_slr\\referensi_long.csv",
+  "total_papers": 70,
+  "total_unique_refs": 1715,
+  "sitasi_langsung": {
+    "nodes": 1773,
+    "edges": 2090,
+    "density": 0.000665,
+    "modularity": 0.832615,
+    "num_clusters": 30
+  },
+  "ko_sitasi": {
+    "min_cited_k": 2,
+    "min_cocite_w": 1,
+    "nodes": 193,
+    "edges": 3163,
+    "density": 0.170715,
+    "modularity": 0.305388,
+    "num_clusters": 7
+  },
+  "kopling_bibliografis": {
+    "min_shared": 1,
+    "nodes": 66,
+    "edges": 456,
+    "density": 0.212587,
+    "modularity": 0.224765,
+    "num_clusters": 6
+  }
+}

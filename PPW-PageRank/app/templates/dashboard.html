@@ -1,0 +1,401 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Ringkasan{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Ringkasan Statistik Web Crawling & Algoritma PageRank{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Statistik Utama (6 Cards Grid) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <!-- Total Sesi -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md hover:-translate-y-0.5 transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Total Sesi</span>
+                <span class="text-2xl font-extrabold text-slate-900 leading-tight">{{ stats.total_sessions }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Sesi crawling</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                <i class="bi bi-clock-history"></i>
+            </div>
+        </div>
+
+        <!-- Total Ditemukan -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md hover:-translate-y-0.5 transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Ditemukan</span>
+                <span class="text-2xl font-extrabold text-slate-900 leading-tight">{{ stats.total_discovered }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">URL dieksplorasi</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="bi bi-compass"></i>
+            </div>
+        </div>
+
+        <!-- Total Berhasil -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md hover:-translate-y-0.5 transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Berhasil
+                    Crawl</span>
+                <span class="text-2xl font-extrabold text-emerald-600 leading-tight">{{ stats.total_crawled }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Halaman HTML unik</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="bi bi-check2-circle"></i>
+            </div>
+        </div>
+
+        <!-- Total Gagal -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md hover:-translate-y-0.5 transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Gagal
+                    Crawl</span>
+                <span class="text-2xl font-extrabold text-rose-600 leading-tight">{{ stats.total_failed }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Error koneksi/status</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
+                <i class="bi bi-x-octagon"></i>
+            </div>
+        </div>
+
+        <!-- Total Hyperlink -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md hover:-translate-y-0.5 transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Hyperlink</span>
+                <span class="text-2xl font-extrabold text-slate-900 leading-tight">{{ stats.total_links }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Tautan antarhalaman</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="bi bi-link-45deg"></i>
+            </div>
+        </div>
+
+        <!-- Total PageRank -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md hover:-translate-y-0.5 transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">PageRank</span>
+                <span class="text-2xl font-extrabold text-pink-600 leading-tight">{{ stats.total_pagerank }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Skor halaman terhitung</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                <i class="bi bi-award"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Informasi Sesi Terakhir & Quick Summary -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Informasi Sesi Terakhir -->
+        <div
+            class="lg:col-span-2 bg-white rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-info-circle text-pink-600"></i> Informasi Sesi Crawling Terakhir
+                </h2>
+                {% if latest_session %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold
+                        {% if latest_session.status == 'completed' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                        {% elif latest_session.status == 'failed' %}bg-rose-50 text-rose-700 border border-rose-200
+                        {% else %}bg-slate-100 text-slate-600 border border-slate-200{% endif %}">
+                    {{ latest_session.status | capitalize }}
+                </span>
+                {% endif %}
+            </div>
+            <div class="p-5 flex-1">
+                {% if latest_session %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">ID Sesi</span>
+                        <span class="text-sm font-bold text-slate-800">#{{ latest_session.id }}</span>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">URL Awal (Seed)</span>
+                        <a href="{{ latest_session.start_url }}" target="_blank" rel="noopener noreferrer"
+                            class="text-xs font-semibold text-pink-600 hover:text-pink-700 truncate block max-w-[200px] no-underline">
+                            {{ latest_session.start_url }} <i class="bi bi-box-arrow-up-right text-[10px]"></i>
+                        </a>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">Maksimal Halaman</span>
+                        <span class="text-sm font-bold text-slate-800">{{ latest_session.max_pages }} URL</span>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">Halaman Berhasil</span>
+                        <span class="text-sm font-bold text-emerald-600">{{ latest_session.total_crawled }}
+                            Halaman</span>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">Waktu Dimulai</span>
+                        <span class="text-xs text-slate-700 font-medium">{{ latest_session.started_at.strftime('%d-%m-%Y
+                            %H:%M:%S') if latest_session.started_at else '-' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">Waktu Selesai</span>
+                        <span class="text-xs text-slate-700 font-medium">{{
+                            latest_session.finished_at.strftime('%d-%m-%Y %H:%M:%S') if latest_session.finished_at else
+                            '-' }}</span>
+                    </div>
+                </div>
+                {% else %}
+                <div class="py-8 text-center">
+                    <div
+                        class="w-12 h-12 mx-auto mb-3 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
+                        <i class="bi bi-inbox"></i>
+                    </div>
+                    <h3 class="text-sm font-bold text-slate-800 mb-1">Belum Ada Sesi Crawling</h3>
+                    <p class="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                        Database MySQL saat ini belum memiliki rekaman sesi crawling. Silakan buka menu Web Crawling
+                        untuk mengatur parameter crawling website.
+                    </p>
+                    <a href="{{ url_for('crawling.index') }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-pink-500 to-blue-600 hover:from-pink-600 hover:to-blue-700 shadow-sm shadow-pink-500/20 transition-all no-underline">
+                        <i class="bi bi-plus-circle"></i> Buka Menu Web Crawling
+                    </a>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-400 block mb-1">Maksimal Halaman</span>
+                    <span class="text-sm font-bold text-slate-800">{{ latest_session.max_pages }} URL</span>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-400 block mb-1">Halaman Berhasil</span>
+                    <span class="text-sm font-bold text-emerald-600">{{ latest_session.total_crawled }}
+                        Halaman</span>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-400 block mb-1">Waktu Dimulai</span>
+                    <span class="text-xs text-slate-700 font-medium">{{ latest_session.started_at.strftime('%d-%m-%Y
+                        %H:%M:%S') if latest_session.started_at else '-' }}</span>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-400 block mb-1">Waktu Selesai</span>
+                    <span class="text-xs text-slate-700 font-medium">{{
+                        latest_session.finished_at.strftime('%d-%m-%Y %H:%M:%S') if latest_session.finished_at else
+                        '-' }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Summary & Action Card -->
+        <div
+            class="bg-white rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-lightning-charge text-pink-500"></i> Alur Kerja Sistem
+                </h2>
+            </div>
+            <div class="p-5 flex-1">
+                <ul class="space-y-4 m-0 p-0 list-none">
+                    <li class="flex items-start gap-3">
+                        <span
+                            class="w-6 h-6 rounded-full bg-pink-100 text-pink-700 font-bold text-xs flex items-center justify-center shrink-0">1</span>
+                        <div>
+                            <span class="block text-xs font-bold text-slate-800">Web Crawling BFS</span>
+                            <span class="text-[11px] text-slate-500 leading-relaxed block">Eksplorasi tautan mulai dari
+                                seed URL hingga batas halaman yang ditentukan.</span>
+                        </div>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span
+                            class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0">2</span>
+                        <div>
+                            <span class="block text-xs font-bold text-slate-800">Pembentukan Graf & Matriks</span>
+                            <span class="text-[11px] text-slate-500 leading-relaxed block">Menyusun directed graph,
+                                visualisasi Vis.js, dan matriks ketetanggaan \(N \times N\).</span>
+                        </div>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span
+                            class="w-6 h-6 rounded-full bg-gradient-to-r from-pink-100 to-blue-100 text-pink-700 font-bold text-xs flex items-center justify-center shrink-0">3</span>
+                        <div>
+                            <span class="block text-xs font-bold text-slate-800">Perhitungan PageRank &
+                                Leaderboard</span>
+                            <span class="text-[11px] text-slate-500 leading-relaxed block">Kalkulasi power iteration
+                                dengan penanganan dangling node dan ekspor CSV.</span>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Summary & Action Card -->
+    <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                <i class="bi bi-trophy-fill text-pink-500"></i> Top 5 Halaman Berdasarkan PageRank
+            </h2>
+            <a href="{{ url_for('pagerank.top10') }}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100/80 border border-pink-200 transition-colors no-underline">
+                Lihat Top 10 Lengkap <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+        <div>
+            <span class="text-xs text-slate-400 block">Maksimal Halaman</span>
+            <span class="text-sm font-bold text-slate-800">{{ latest_session.max_pages }} URL</span>
+        </div>
+        <div>
+            <span class="text-xs text-slate-400 block">Halaman Berhasil</span>
+            <span class="text-sm font-bold text-emerald-600">{{ latest_session.total_crawled }} Halaman</span>
+        </div>
+        <div>
+            <span class="text-xs text-slate-400 block">Waktu Dimulai</span>
+            <span class="text-xs text-slate-700 font-medium">{{ latest_session.started_at.strftime('%d-%m-%Y
+                %H:%M:%S') if latest_session.started_at else '-' }}</span>
+        </div>
+        <div>
+            <span class="text-xs text-slate-400 block">Waktu Selesai</span>
+            <span class="text-xs text-slate-700 font-medium">{{ latest_session.finished_at.strftime('%d-%m-%Y
+                %H:%M:%S') if latest_session.finished_at else '-' }}</span>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Ringkasan Top 5 PageRank -->
+<div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+            <i class="bi bi-trophy text-amber-500"></i> Top 5 Halaman Berdasarkan PageRank
+        </h2>
+        <a href="{{ url_for('pagerank.top10') }}"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors no-underline">
+            Lihat Top 10 Lengkap <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+    <div class="p-5 flex-1">
+        <ul class="space-y-4 m-0 p-0 list-none">
+            <li class="flex items-start gap-3">
+                <span
+                    class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0">1</span>
+                <div>
+                    <span class="block text-xs font-bold text-slate-800">Web Crawling BFS</span>
+                    <span class="text-[11px] text-slate-500 leading-relaxed block">Eksplorasi tautan mulai dari seed
+                        URL hingga batas halaman yang ditentukan.</span>
+                </div>
+            </li>
+            <li class="flex items-start gap-3">
+                <span
+                    class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">2</span>
+                <div>
+                    <span class="block text-xs font-bold text-slate-800">Pembentukan Graf & Matriks</span>
+                    <span class="text-[11px] text-slate-500 leading-relaxed block">Menyusun directed graph,
+                        visualisasi Vis.js, dan matriks ketetanggaan \(N \times N\).</span>
+                </div>
+            </li>
+            <li class="flex items-start gap-3">
+                <span
+                    class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">3</span>
+                <div>
+                    <span class="block text-xs font-bold text-slate-800">Perhitungan PageRank & Leaderboard</span>
+                    <span class="text-[11px] text-slate-500 leading-relaxed block">Kalkulasi power iteration dengan
+                        penanganan dangling node dan ekspor CSV.</span>
+                </div>
+            </li>
+        </ul>
+    </div>
+</div>
+</div>
+
+<!-- 3. Ringkasan Top 5 PageRank -->
+<div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+            <i class="bi bi-trophy text-amber-500"></i> Top 5 Halaman Berdasarkan PageRank
+        </h2>
+        <a href="{{ url_for('pagerank.top10') }}"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors no-underline">
+            Lihat Top 10 Lengkap <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+    <div class="p-0">
+        {% if top_pagerank and top_pagerank|length > 0 %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead
+                    class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider">
+                    <tr>
+                        <th class="py-3 px-4 w-16 text-center">Rank</th>
+                        <th class="py-3 px-4">URL Halaman</th>
+                        <th class="py-3 px-4 w-40">Domain</th>
+                        <th class="py-3 px-4">Judul Halaman</th>
+                        <th class="py-3 px-4 w-36 text-right">Skor PageRank</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700">
+                    {% for pr in top_pagerank %}
+                    <tr class="hover:bg-slate-50/60 transition-colors">
+                        <td class="py-3 px-4 text-center">
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full font-bold text-[11px]
+                                            {% if loop.index == 1 %}bg-amber-100 text-amber-800 border border-amber-300
+                                            {% elif loop.index == 2 %}bg-slate-200 text-slate-700 border border-slate-300
+                                            {% elif loop.index == 3 %}bg-amber-50 text-amber-700 border border-amber-200
+                                            {% else %}bg-slate-100 text-slate-600 border border-slate-200{% endif %}">
+                                #{{ pr.ranking_position or loop.index }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 font-medium text-slate-900 truncate max-w-xs font-mono">
+                            {{ pr.page.url if pr.page else '-' }}
+                        </td>
+                        <td class="py-3 px-4">
+                            <span
+                                class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                                {{ pr.page.domain if pr.page else '-' }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-600 truncate max-w-xs"
+                            title="{{ pr.page.title if pr.page else '' }}">
+                            {{ pr.page.title if pr.page and pr.page.title else '(Tanpa Judul)' }}
+                        </td>
+                        <td class="py-3 px-4 text-right font-bold text-pink-600 font-mono text-sm">
+                            {{ "%.6f"|format(pr.pagerank_score) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="py-12 text-center">
+            <div
+                class="w-12 h-12 mx-auto mb-3 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
+                <i class="bi bi-trophy"></i>
+            </div>
+            <h3 class="text-sm font-bold text-slate-800 mb-1">Hasil PageRank Belum Tersedia</h3>
+            <p class="text-xs text-slate-500 max-w-md mx-auto mb-4">
+                Skor PageRank akan dihitung menggunakan algoritma NetworkX setelah data crawling dikumpulkan.
+            </p>
+            <a href="{{ url_for('crawling.index') }}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-pink-500 to-blue-600 hover:from-pink-600 hover:to-blue-700 shadow-sm shadow-pink-500/20 transition-all no-underline">
+                <i class="bi bi-arrow-right-circle"></i> Buka Pengaturan Crawling
+            </a>
+        </div>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="py-12 text-center">
+        <div
+            class="w-12 h-12 mx-auto mb-3 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xl">
+            <i class="bi bi-trophy"></i>
+        </div>
+        <h3 class="text-sm font-bold text-slate-800 mb-1">Hasil PageRank Belum Tersedia</h3>
+        <p class="text-xs text-slate-500 max-w-md mx-auto mb-4">
+            Skor PageRank akan dihitung menggunakan algoritma NetworkX setelah data crawling dikumpulkan.
+        </p>
+        <a href="{{ url_for('crawling.index') }}"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors no-underline">
+            <i class="bi bi-arrow-right-circle"></i> Buka Pengaturan Crawling
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+</div>
+
+</div>
+{% endblock %}

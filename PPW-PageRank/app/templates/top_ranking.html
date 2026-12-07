@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}Top 10 Halaman PageRank Tertinggi{% endblock %}
+{% block page_title %}Top 10 Ranking{% endblock %}
+{% block page_subtitle %}Daftar 10 Halaman Website dengan Nilai PageRank Tertinggi Hasil Power Iteration{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Toolbar Sesi & Opsi Unduh CSV -->
+    <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <!-- Dropdown Pemilihan Sesi -->
+            <div class="flex items-center gap-2 max-w-md w-full">
+                <span class="text-xs font-bold text-slate-500 whitespace-nowrap">
+                    <i class="bi bi-clock-history"></i> Pilih Sesi:
+                </span>
+                <form method="GET" action="{{ url_for('pagerank.top10') }}" class="flex-1 m-0">
+                    <select name="session_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="this.form.submit()">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>
+                                    Sesi #{{ s.id }} - {{ s.start_url[:42] }} ({{ s.total_crawled }} Halaman)
+                                </option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="">-- Belum ada sesi tersedia --</option>
+                        {% endif %}
+                    </select>
+                </form>
+            </div>
+
+            <!-- Navigasi & Opsi Ekspor CSV -->
+            <div class="flex items-center gap-2 flex-wrap">
+                {% if selected_session %}
+                    <a href="{{ url_for('pagerank.index', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100 border border-pink-200 transition-colors no-underline">
+                        <i class="bi bi-sliders2"></i> Analisis PageRank
+                    </a>
+                    <a href="{{ url_for('pagerank.export_top10_csv', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors no-underline {% if not top_10 or top_10|length == 0 %}opacity-50 pointer-events-none{% endif %}">
+                        <i class="bi bi-download"></i> Unduh Top 10 CSV
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Tabel Peringkat 10 Besar -->
+    <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-trophy-fill text-pink-500"></i> Peringkat 10 Besar Halaman Terpenting (PageRank Leaderboard)
+                </h2>
+                <span class="text-xs text-slate-500">
+                    Halaman dengan signifikansi bobot tertinggi berdasarkan algoritma PageRank aktual dari database MySQL.
+                </span>
+            </div>
+            {% if summary %}
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gradient-to-r from-pink-50 to-blue-50 text-pink-700 border border-pink-200">
+                    Damping: {{ summary.damping_factor }} &bull; {{ summary.iterations }} Iterasi
+                </span>
+            {% endif %}
+        </div>
+
+        <div class="p-0">
+            {% if top_10 and top_10|length > 0 %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider">
+                            <tr>
+                                <th class="py-3 px-4 w-16 text-center">Rank</th>
+                                <th class="py-3 px-4 w-20 text-center">Page ID</th>
+                                <th class="py-3 px-4">URL & Judul Halaman</th>
+                                <th class="py-3 px-4 w-40">Domain</th>
+                                <th class="py-3 px-4 w-36 text-right">Skor PageRank</th>
+                                <th class="py-3 px-4 w-20 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                            {% for pr in top_10 %}
+                                <tr class="hover:bg-slate-50/60 transition-colors">
+                                    <td class="py-3.5 px-4 text-center">
+                                        <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full font-bold text-xs shadow-xs
+                                            {% if pr.ranking_position == 1 %}bg-amber-400 text-amber-950 font-extrabold shadow-amber-400/40
+                                            {% elif pr.ranking_position == 2 %}bg-slate-200 text-slate-800 font-bold
+                                            {% elif pr.ranking_position == 3 %}bg-amber-100 text-amber-800 font-bold
+                                            {% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
+                                            {% if pr.ranking_position == 1 %}<i class="bi bi-trophy-fill text-amber-900 me-1"></i>{% endif %}
+                                            #{{ pr.ranking_position or loop.index }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-center">
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">#{{ pr.page_id }}</span>
+                                    </td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="font-bold text-slate-900 truncate max-w-xs md:max-w-md text-sm" title="{{ pr.page.title if pr.page else '' }}">
+                                            {{ pr.page.title if (pr.page and pr.page.title) else '(Tanpa Judul)' }}
+                                        </div>
+                                        <div class="font-mono text-slate-400 text-[11px] truncate max-w-xs md:max-w-md" title="{{ pr.page.url if pr.page else '' }}">
+                                            {{ pr.page.url if pr.page else '-' }}
+                                        </div>
+                                    </td>
+                                    <td class="py-3.5 px-4">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                                            {{ pr.page.domain if pr.page else '-' }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right font-mono font-bold text-pink-600 text-sm">
+                                        {{ "%.8f"|format(pr.pagerank_score) }}
+                                    </td>
+                                    <td class="py-3.5 px-4 text-center">
+                                        {% if pr.page %}
+                                            <a href="{{ pr.page.url }}" target="_blank" rel="noopener noreferrer" class="p-1.5 text-slate-500 hover:text-pink-600 rounded-lg hover:bg-slate-100 transition-colors inline-flex" title="Kunjungi Website Asli">
+                                                <i class="bi bi-box-arrow-up-right"></i>
+                                            </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if top_10|length < 10 %}
+                    <div class="p-4 bg-slate-50 text-slate-500 text-xs border-t border-slate-100">
+                        <i class="bi bi-info-circle text-pink-600 me-1"></i> Menampilkan seluruh <strong>{{ top_10|length }}</strong> halaman yang tersedia dalam sesi ini (jumlah halaman sukses kurang dari 10).
+                    </div>
+                {% endif %}
+            {% else %}
+                <div class="py-16 text-center">
+                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center text-xl">
+                        <i class="bi bi-trophy"></i>
+                    </div>
+                    <h3 class="text-sm font-bold text-slate-800 mb-1">Peringkat 10 Besar Belum Dihitung</h3>
+                    <p class="text-xs text-slate-500 max-w-md mx-auto mb-4">
+                        {% if not selected_session %}
+                            Belum ada sesi crawling yang dipilih. Silakan jalankan crawling dan hitung PageRank terlebih dahulu.
+                        {% else %}
+                            Sesi <strong>#{{ selected_session.id }}</strong> belum memiliki hasil PageRank di database MySQL.
+                        {% endif %}
+                    </p>
+                    {% if selected_session %}
+                        <div>
+                            <a href="{{ url_for('pagerank.index', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors no-underline">
+                                <i class="bi bi-cpu"></i> Hitung PageRank Sekarang
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+</div>
+{% endblock %}

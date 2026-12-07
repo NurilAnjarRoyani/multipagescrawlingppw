@@ -1,0 +1,46 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Environments
+.env
+.venv/
+venv/
+env/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Testing / caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+logs/
+*.log
+
+# Docker / DB runtime
+mysql_data/
+*.pid
+
+# Local artifacts
+*.sqlite3
+*.db
+
+# Large/local data artifacts (keep CSV/JSON results, ignore bulky PDFs)
+lulc/pdf_artikel/
+lulc/hasil_slr/pdf_artikel/
+PPW-PageRank/logs/

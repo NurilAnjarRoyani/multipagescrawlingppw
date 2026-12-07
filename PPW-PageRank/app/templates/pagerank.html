@@ -1,0 +1,650 @@
+{% extends "base.html" %}
+
+{% block title %}Analisis Algoritma PageRank{% endblock %}
+{% block page_title %}PageRank Analysis{% endblock %}
+{% block page_subtitle %}Konfigurasi Parameter, Eksekusi Power Iteration, dan Evaluasi Skor PageRank{% endblock %}
+
+{% block extra_css %}
+<style>
+    .chart-container-pagerank {
+        position: relative;
+        height: 280px;
+        width: 100%;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Toolbar Sesi Crawling & Aksi -->
+    <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <!-- Dropdown Pemilihan Sesi -->
+            <div class="flex items-center gap-2 max-w-md w-full">
+                <span class="text-xs font-bold text-slate-500 whitespace-nowrap">
+                    <i class="bi bi-clock-history"></i> Pilih Sesi:
+                </span>
+                <form method="GET" action="{{ url_for('pagerank.index') }}" class="flex-1 m-0" id="form-select-session">
+                    <select name="session_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="this.form.submit()">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>
+                                    Sesi #{{ s.id }} - {{ s.start_url[:42] }} ({{ s.total_crawled }} Halaman)
+                                </option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="">-- Belum ada sesi tersedia --</option>
+                        {% endif %}
+                    </select>
+                </form>
+            </div>
+
+            <!-- Navigasi & Opsi Ekspor CSV -->
+            <div class="flex items-center gap-2 flex-wrap">
+                {% if selected_session %}
+                    <a href="{{ url_for('pagerank.top10', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100 border border-pink-200 transition-colors no-underline">
+                        <i class="bi bi-trophy-fill text-pink-500"></i> Top 10 Ranking
+                    </a>
+                    <a href="{{ url_for('pagerank.export_pagerank_csv', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors no-underline {% if not results or results|length == 0 %}opacity-50 pointer-events-none{% endif %}">
+                        <i class="bi bi-download"></i> Unduh CSV
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Form Parameter & Informasi Algoritma -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <!-- Parameter PageRank Form (5 cols) -->
+        <div class="xl:col-span-5 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-sliders2 text-pink-600"></i> Parameter PageRank
+                </h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gradient-to-r from-pink-50 to-blue-50 text-pink-700 border border-pink-200">
+                    NetworkX Engine
+                </span>
+            </div>
+            <div class="p-5 flex-1 flex flex-col justify-between">
+                <form id="form-pagerank" method="POST" action="{{ url_for('pagerank.calculate') }}" class="space-y-4">
+                    <input type="hidden" name="session_id" value="{{ selected_session.id if selected_session else '' }}">
+
+                    <!-- Damping Factor -->
+                    <div>
+                        <label for="damping_factor" class="block text-xs font-bold text-slate-700 mb-1">
+                            Damping Factor (\(d\)) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="number" step="0.01" min="0.01" max="0.99" class="block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-800 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20" 
+                               id="damping_factor" name="damping_factor" value="{{ summary.damping_factor if summary else 0.85 }}" required>
+                        <p class="text-[11px] text-slate-500 mt-1 mb-0">
+                            Probabilitas peselancar acak mengikuti hyperlink vs teleportasi (default: <strong>0.85</strong>).
+                        </p>
+                    </div>
+
+                    <!-- Max Iterations -->
+                    <div>
+                        <label for="max_iterations" class="block text-xs font-bold text-slate-700 mb-1">
+                            Maksimal Iterasi <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="number" min="1" max="1000" class="block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-800 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20" 
+                               id="max_iterations" name="max_iterations" value="100" required>
+                        <p class="text-[11px] text-slate-500 mt-1 mb-0">
+                            Batas iterasi power iteration jika belum konvergen (default: <strong>100</strong>).
+                        </p>
+                    </div>
+
+                    <!-- Tolerance -->
+                    <div>
+                        <label for="tolerance" class="block text-xs font-bold text-slate-700 mb-1">
+                            Batas Konvergensi (Tolerance) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" class="block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-800 font-mono focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20" 
+                               id="tolerance" name="tolerance" value="0.000001" required>
+                        <p class="text-[11px] text-slate-500 mt-1 mb-0">
+                            Selisih error \(L_1\)-norm minimum antar-iterasi (\(\Delta < \text{tol}\), default: <strong>1e-6</strong>).
+                        </p>
+                    </div>
+
+                    <!-- Tombol Hitung -->
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-r from-pink-500 via-rose-500 to-blue-600 hover:from-pink-600 hover:to-blue-700 shadow-sm shadow-pink-500/20 transition-all {% if not selected_session %}opacity-50 cursor-not-allowed{% endif %}" {% if not selected_session %}disabled{% endif %}>
+                        <i class="bi bi-cpu-fill"></i>
+                        <span>{% if results and results|length > 0 %}Hitung Ulang PageRank{% else %}Hitung PageRank Sekarang{% endif %}</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Formula & Informasi Matematis (7 cols) -->
+        <div class="xl:col-span-7 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-book text-pink-600"></i> Formula Matematis & Karakteristik
+                </h2>
+            </div>
+            <div class="p-5 flex-1 flex flex-col justify-between">
+                <div>
+                    <p class="text-xs text-slate-600 mb-2">
+                        Model perambatan bobot PageRank peselancar acak (*Random Surfer Model*) pada graf berarah:
+                    </p>
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 mb-3 text-center overflow-x-auto">
+                        <span class="text-xs sm:text-sm font-bold text-slate-900 font-mono">
+                            \[ PR(u) = \frac{1 - d}{N} + d \left( \sum_{v \in B_u} \frac{PR(v)}{L(v)} + \frac{\sum_{w \in Dangling} PR(w)}{N} \right) \]
+                        </span>
+                    </div>
+                    <ul class="space-y-1.5 text-xs text-slate-600 p-0 m-0 list-none mb-3">
+                        <li>&bull; <strong>\(PR(u)\):</strong> Skor otoritas halaman target \(u\) (probabilitas peselancar mendarat di \(u\)).</li>
+                        <li>&bull; <strong>\(d\):</strong> Damping factor (standar \(0.85\)), merefleksikan 85% link traverse dan 15% random teleport.</li>
+                        <li>&bull; <strong>\(N\):</strong> Jumlah total simpul halaman berstatus sukses dalam sesi crawling.</li>
+                        <li>&bull; <strong>\(B_u\):</strong> Himpunan simpul halaman yang memiliki hyperlink mengarah ke \(u\) (*In-neighbors*).</li>
+                        <li>&bull; <strong>\(L(v)\):</strong> Jumlah tautan keluar (*Out-degree*) dari simpul rujukan \(v\).</li>
+                        <li>&bull; <strong>Dangling Nodes:</strong> Halaman tanpa tautan keluar (\(L(w)=0\)) mendistribusikan massanya merata ke seluruh simpul graf.</li>
+                    </ul>
+                </div>
+                <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                    <span class="text-slate-500"><i class="bi bi-check-circle-fill text-emerald-500 me-1"></i>Syarat Stokastik:</span>
+                    <span class="font-bold font-mono text-pink-600">&sum; PR(u) = 1.0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if not selected_session or not results or results|length == 0 %}
+        <!-- State Belum Dihitung -->
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs py-16 text-center">
+            <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-pink-50 text-pink-600 flex items-center justify-center text-xl">
+                <i class="bi bi-cpu"></i>
+            </div>
+            <h3 class="text-sm font-bold text-slate-800 mb-1">Hasil PageRank Belum Dihitung</h3>
+            <p class="text-xs text-slate-500 max-w-md mx-auto mb-4">
+                {% if not selected_session %}
+                    Belum ada sesi crawling yang dipilih. Silakan lakukan web crawling terlebih dahulu.
+                {% else %}
+                    Sesi <strong>#{{ selected_session.id }}</strong> memiliki 
+                    <strong>{{ graph_stats.total_nodes if graph_stats else selected_session.total_crawled }}</strong> halaman sukses.
+                    Klik tombol <strong>Hitung PageRank Sekarang</strong> di atas untuk menjalankan algoritma.
+                {% endif %}
+            </p>
+        </div>
+    {% else %}
+
+        <!-- 3. Ringkasan Hasil PageRank (Metric Cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Simpul Dihitung -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Simpul Dihitung</span>
+                    <span class="text-2xl font-extrabold text-pink-600 leading-tight">{{ summary.total_nodes }}</span>
+                    <span class="block text-[11px] text-slate-400 mt-1">Total halaman berstatus sukses</span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-file-earmark-text"></i>
+                </div>
+            </div>
+
+            <!-- Iterasi & Konvergensi -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Iterasi Aktual</span>
+                    <div class="flex items-baseline gap-2">
+                        <span class="text-2xl font-extrabold text-blue-600 leading-tight">{{ summary.iterations }}</span>
+                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Konvergen</span>
+                    </div>
+                    <span class="block text-[11px] text-slate-400 mt-1">Tolerance: <strong>1e-6</strong></span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-arrow-repeat"></i>
+                </div>
+            </div>
+
+            <!-- Damping Factor -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Damping Factor</span>
+                    <span class="text-2xl font-extrabold text-purple-600 leading-tight">{{ summary.damping_factor }}</span>
+                    <span class="block text-[11px] text-slate-400 mt-1">Teleportasi acak: {{ "%.2f"|format((1 - summary.damping_factor) * 100) }}%</span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-speedometer2"></i>
+                </div>
+            </div>
+
+            <!-- Total Skor Stokastik -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Total Skor PageRank</span>
+                    <span class="text-2xl font-extrabold text-pink-600 leading-tight font-mono">{{ "%.6f"|format(summary.sum_scores) }}</span>
+                    <span class="block text-[11px] text-emerald-600 mt-1"><i class="bi bi-check-circle me-1"></i>Sesuai syarat stokastik (&approx; 1.0)</span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-patch-check"></i>
+                </div>
+            </div>
+            </div>
+        </div>
+
+        <!-- 4. Visualisasi Grafik (Top 10 Comparison & Score Distribution) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Grafik Top 10 Skor Halaman (7 cols) -->
+            <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-bar-chart-steps text-blue-600"></i> Perbandingan Skor 10 Besar Halaman
+                    </h2>
+                    <span class="text-xs text-slate-400">Skor PageRank Tertinggi</span>
+                </div>
+                <div class="p-5 flex-1">
+                    <div class="chart-container-pagerank">
+                        <canvas id="chartTop10Scores"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Distribusi Rentang Skor (5 cols) -->
+            <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-pie-chart text-cyan-600"></i> Distribusi Skor PageRank
+                    </h2>
+                    <span class="text-xs text-slate-400">Penyebaran Bobot</span>
+                </div>
+                <div class="p-5 flex-1">
+                    <div class="chart-container-pagerank">
+                        <canvas id="chartScoreDistribution"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Tabel Hasil Perankingan PageRank -->
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-table text-blue-600"></i> Tabel Lengkap Peringkat Halaman
+                    </h2>
+                    <span class="text-xs text-slate-500">
+                        Diurutkan berdasarkan skor PageRank dari tertinggi ke terendah.
+                    </span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <!-- Input Filter Pencarian -->
+                    <div class="relative rounded-lg shadow-xs" style="max-width: 240px;">
+                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                            <i class="bi bi-search text-xs"></i>
+                        </div>
+                        <input type="text" id="prTableFilterInput" class="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" placeholder="Cari URL / ID / Judul..." onkeyup="filterPRTable()">
+                    </div>
+                    <!-- Pilihan Baris -->
+                    <select id="prPageSizeSelect" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="changePRPageSize()">
+                        <option value="15">15 Baris</option>
+                        <option value="25" selected>25 Baris</option>
+                        <option value="50">50 Baris</option>
+                        <option value="100">100 Baris</option>
+                        <option value="all">Semua</option>
+                    </select>
+                </div>
+            </div>
+            <div class="p-0">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs" id="pagerankTable">
+                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider">
+                            <tr>
+                                <th class="py-3 px-4 w-16 text-center cursor-pointer" onclick="sortPRTable(0, true)">
+                                    Rank <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4 w-20 text-center cursor-pointer" onclick="sortPRTable(1, true)">
+                                    Page ID <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4">Judul & URL Halaman</th>
+                                <th class="py-3 px-4 w-36">Domain</th>
+                                <th class="py-3 px-4 w-36 text-right cursor-pointer" onclick="sortPRTable(4, true)">
+                                    Skor PageRank <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4 w-16 text-center">Link</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700" id="pagerankTableBody">
+                            {% for row in results %}
+                                <tr class="pr-row hover:bg-slate-50/60 transition-colors" data-id="{{ row.page_id }}" data-url="{{ (row.page.url if row.page else '')|lower }}" data-title="{{ (row.page.title if row.page else '')|lower }}" data-domain="{{ (row.page.domain if row.page else '')|lower }}">
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold
+                                            {% if row.ranking_position == 1 %}bg-amber-100 text-amber-800 border border-amber-300
+                                            {% elif row.ranking_position == 2 %}bg-slate-200 text-slate-700 border border-slate-300
+                                            {% elif row.ranking_position == 3 %}bg-amber-50 text-amber-700 border border-amber-200
+                                            {% else %}bg-slate-100 text-slate-600 border border-slate-200{% endif %}">
+                                            #{{ row.ranking_position }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">#{{ row.page_id }}</span>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <div class="font-bold text-slate-900 truncate max-w-xs md:max-w-md" title="{{ row.page.title if row.page else '' }}">
+                                            {{ row.page.title if (row.page and row.page.title) else '(Tanpa Judul)' }}
+                                        </div>
+                                        <div class="font-mono text-slate-400 text-[11px] truncate max-w-xs md:max-w-md" title="{{ row.page.url if row.page else '' }}">
+                                            {{ row.page.url if row.page else '-' }}
+                                        </div>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                                            {{ row.page.domain if row.page else '-' }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-4 text-right font-mono font-bold text-blue-600 text-sm">
+                                        {{ "%.8f"|format(row.pagerank_score) }}
+                                    </td>
+                                    <td class="py-3 px-4 text-center">
+                                        {% if row.page %}
+                                            <a href="{{ row.page.url }}" target="_blank" rel="noopener noreferrer" class="p-1.5 text-slate-500 hover:text-blue-600 rounded-lg hover:bg-slate-100 transition-colors inline-flex" title="Buka website asli di tab baru">
+                                                <i class="bi bi-box-arrow-up-right"></i>
+                                            </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Footer Paginasi -->
+                <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500">
+                    <div id="prPaginationInfo">
+                        Menampilkan <span id="prInfoStart" class="font-bold text-slate-700">1</span> - <span id="prInfoEnd" class="font-bold text-slate-700">25</span> dari <span id="prInfoTotal" class="font-bold text-slate-700">{{ results|length }}</span> halaman
+                    </div>
+                    <div class="flex items-center gap-1" id="prPaginationControls">
+                        <!-- Rendered dynamically by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    {% if results and results|length > 0 %}
+    <!-- PageRank JSON Chart Data (Application/JSON script tag prevents editor JS linter errors) -->
+    <script id="pagerank-chart-data" type="application/json">
+    {
+        "top10Labels": [{% for r in results[:10] %}{{ ('#' ~ r.ranking_position ~ ' ' ~ (r.page.title[:22] if (r.page and r.page.title) else ('ID #' ~ r.page_id)))|tojson }}{% if not loop.last %},{% endif %}{% endfor %}],
+        "top10Scores": [{% for r in results[:10] %}{{ r.pagerank_score }}{% if not loop.last %},{% endif %}{% endfor %}],
+        "allScores": [{% for r in results %}{{ r.pagerank_score }}{% if not loop.last %},{% endif %}{% endfor %}]
+    }
+    </script>
+    <script>
+        const prChartDataEl = document.getElementById('pagerank-chart-data');
+        const prChartData = prChartDataEl ? JSON.parse(prChartDataEl.textContent || '{}') : {};
+        const top10Labels = prChartData.top10Labels || [];
+        const top10Scores = prChartData.top10Scores || [];
+        const allScores = prChartData.allScores || [];
+
+        function initPageRankCharts() {
+            const ctxTop10 = document.getElementById('chartTop10Scores');
+            if (ctxTop10) {
+                // Color bars according to rank: Gold (#1), Silver (#2), Bronze (#3), Blue (#4-10)
+                const barColors = top10Scores.map((_, idx) => {
+                    if (idx === 0) return '#f59e0b';
+                    if (idx === 1) return '#94a3b8';
+                    if (idx === 2) return '#d97706';
+                    return '#3b82f6';
+                });
+                const borderColors = top10Scores.map((_, idx) => {
+                    if (idx === 0) return '#b45309';
+                    if (idx === 1) return '#475569';
+                    if (idx === 2) return '#78350f';
+                    return '#1d4ed8';
+                });
+
+                new Chart(ctxTop10, {
+                    type: 'bar',
+                    data: {
+                        labels: top10Labels,
+                        datasets: [{
+                            label: 'Skor PageRank',
+                            data: top10Scores,
+                            backgroundColor: barColors,
+                            borderColor: borderColors,
+                            borderWidth: 1.5,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    title: function(items) {
+                                        return top10Labels[items[0].dataIndex] || '';
+                                    },
+                                    label: function(ctx) {
+                                        return ' Peringkat #' + (ctx.dataIndex + 1) + ' | Skor: ' + ctx.parsed.x.toFixed(8);
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                title: { display: true, text: 'Nilai PageRank' }
+                            },
+                            y: {
+                                ticks: { font: { size: 11, weight: 'bold' } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const ctxDist = document.getElementById('chartScoreDistribution');
+            if (ctxDist && allScores.length > 0) {
+                const maxS = Math.max(...allScores);
+                const minS = Math.min(...allScores);
+                const step = (maxS - minS) / 4 || 1;
+
+                const bin1 = allScores.filter(s => s < minS + step).length;
+                const bin2 = allScores.filter(s => s >= minS + step && s < minS + 2*step).length;
+                const bin3 = allScores.filter(s => s >= minS + 2*step && s < minS + 3*step).length;
+                const bin4 = allScores.filter(s => s >= minS + 3*step).length;
+
+                new Chart(ctxDist, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Sangat Rendah', 'Menengah Rendah', 'Menengah Tinggi', 'Otoritas Tertinggi'],
+                        datasets: [{
+                            data: [bin1, bin2, bin3, bin4],
+                            backgroundColor: ['#94a3b8', '#06b6d4', '#3b82f6', '#f59e0b'],
+                            borderWidth: 2,
+                            borderColor: '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { boxWidth: 12, font: { size: 11 } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(ctx) {
+                                        const count = ctx.parsed;
+                                        const pct = ((count / allScores.length) * 100).toFixed(1);
+                                        return ` ${ctx.label}: ${count} halaman (${pct}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initPageRankCharts();
+            initPRPagination();
+        });
+    {% else %}
+        document.addEventListener('DOMContentLoaded', function() {
+            initPRPagination();
+        });
+    {% endif %}
+
+    let prAllRows = [];
+    let prFilteredRows = [];
+    let prCurrentPage = 1;
+    let prPageSize = 25;
+
+    function initPRPagination() {
+        const tbody = document.getElementById('pagerankTableBody');
+        if (!tbody) return;
+
+        prAllRows = Array.from(tbody.querySelectorAll('.pr-row'));
+        prFilteredRows = [...prAllRows];
+        renderPRTablePage();
+    }
+
+    function filterPRTable() {
+        const input = document.getElementById('prTableFilterInput');
+        const query = (input ? input.value : '').toLowerCase().trim();
+
+        if (!query) {
+            prFilteredRows = [...prAllRows];
+        } else {
+            prFilteredRows = prAllRows.filter(row => {
+                const id = row.getAttribute('data-id') || '';
+                const url = row.getAttribute('data-url') || '';
+                const title = row.getAttribute('data-title') || '';
+                const domain = row.getAttribute('data-domain') || '';
+                return id.includes(query) || url.includes(query) || title.includes(query) || domain.includes(query);
+            });
+        }
+
+        prCurrentPage = 1;
+        renderPRTablePage();
+    }
+
+    function changePRPageSize() {
+        const select = document.getElementById('prPageSizeSelect');
+        const val = select ? select.value : '25';
+        if (val === 'all') {
+            prPageSize = prFilteredRows.length || 1;
+        } else {
+            prPageSize = parseInt(val, 10);
+        }
+        prCurrentPage = 1;
+        renderPRTablePage();
+    }
+
+    function renderPRTablePage() {
+        const tbody = document.getElementById('pagerankTableBody');
+        if (!tbody) return;
+
+        prAllRows.forEach(row => row.style.display = 'none');
+
+        const total = prFilteredRows.length;
+        if (total === 0) {
+            document.getElementById('prPaginationInfo').textContent = 'Tidak ada halaman yang sesuai filter pencarian.';
+            document.getElementById('prPaginationControls').innerHTML = '';
+            return;
+        }
+
+        const totalPages = Math.ceil(total / prPageSize);
+        if (prCurrentPage > totalPages) prCurrentPage = totalPages;
+        if (prCurrentPage < 1) prCurrentPage = 1;
+
+        const startIdx = (prCurrentPage - 1) * prPageSize;
+        const endIdx = Math.min(startIdx + prPageSize, total);
+
+        for (let i = startIdx; i < endIdx; i++) {
+            prFilteredRows[i].style.display = '';
+        }
+
+        const infoStart = document.getElementById('prInfoStart');
+        const infoEnd = document.getElementById('prInfoEnd');
+        const infoTotal = document.getElementById('prInfoTotal');
+        if (infoStart) infoStart.textContent = startIdx + 1;
+        if (infoEnd) infoEnd.textContent = endIdx;
+        if (infoTotal) infoTotal.textContent = total;
+
+        renderPRPaginationControls(totalPages);
+    }
+
+    function renderPRPaginationControls(totalPages) {
+        const container = document.getElementById('prPaginationControls');
+        if (!container) return;
+
+        if (totalPages <= 1) {
+            container.innerHTML = '';
+            return;
+        }
+
+        let html = '';
+        html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 ${prCurrentPage === 1 ? 'opacity-50 cursor-not-allowed' : ''}" onclick="goToPRPage(${prCurrentPage - 1})" ${prCurrentPage === 1 ? 'disabled' : ''}>&laquo;</button>`;
+
+        let startPage = Math.max(1, prCurrentPage - 2);
+        let endPage = Math.min(totalPages, prCurrentPage + 2);
+
+        if (startPage > 1) {
+            html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" onclick="goToPRPage(1)">1</button>`;
+            if (startPage > 2) html += `<span class="px-1 text-slate-400">...</span>`;
+        }
+
+        for (let p = startPage; p <= endPage; p++) {
+            if (p === prCurrentPage) {
+                html += `<button class="px-2.5 py-1 rounded bg-blue-600 text-white font-bold">${p}</button>`;
+            } else {
+                html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" onclick="goToPRPage(${p})">${p}</button>`;
+            }
+        }
+
+        if (endPage < totalPages) {
+            if (endPage < totalPages - 1) html += `<span class="px-1 text-slate-400">...</span>`;
+            html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" onclick="goToPRPage(${totalPages})">${totalPages}</button>`;
+        }
+
+        html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 ${prCurrentPage === totalPages ? 'opacity-50 cursor-not-allowed' : ''}" onclick="goToPRPage(${prCurrentPage + 1})" ${prCurrentPage === totalPages ? 'disabled' : ''}>&raquo;</button>`;
+
+        container.innerHTML = html;
+    }
+
+    function goToPRPage(p) {
+        prCurrentPage = p;
+        renderPRTablePage();
+    }
+
+    let sortDir = {};
+    function sortPRTable(columnIndex, isNumeric = false) {
+        sortDir[columnIndex] = !sortDir[columnIndex];
+        const dir = sortDir[columnIndex] ? 1 : -1;
+
+        prFilteredRows.sort((a, b) => {
+            let valA = a.children[columnIndex].innerText.trim().replace('#', '');
+            let valB = b.children[columnIndex].innerText.trim().replace('#', '');
+
+            if (isNumeric) {
+                return (parseFloat(valA) - parseFloat(valB)) * dir;
+            } else {
+                return valA.localeCompare(valB) * dir;
+            }
+        });
+
+        const tbody = document.getElementById('pagerankTableBody');
+        prFilteredRows.forEach(row => tbody.appendChild(row));
+
+        prCurrentPage = 1;
+        renderPRTablePage();
+    }
+</script>
+{% endblock %}

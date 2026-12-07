@@ -1,0 +1,814 @@
+{% extends "base.html" %}
+
+{% block title %}Pengaturan Web Crawling{% endblock %}
+{% block page_title %}Web Crawling{% endblock %}
+{% block page_subtitle %}Konfigurasi dan Pemantauan Proses Crawling Website BFS Real-Time{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    {% if latest_session and latest_session.max_pages > 0 %}
+    {% set pct = [((latest_session.total_crawled / latest_session.max_pages) * 100)|round|int, 100]|min %}
+    {% else %}
+    {% set pct = 0 %}
+    {% endif %}
+
+    <!-- Meta Data Container for Pure JavaScript Access (Eliminates Jinja syntax inside script tags) -->
+    <div id="crawling-meta"
+         data-active-session-id="{{ latest_session.id if latest_session and latest_session.status == 'running' else '' }}"
+         data-latest-url="{{ latest_session.start_url if latest_session else '' }}"
+         data-total-logs="{{ recent_logs|length }}"
+         data-initial-pct="{{ pct }}"
+         class="hidden"></div>
+
+    <!-- Completion Success / Summary Banner (Shown dynamically when crawl finishes) -->
+    <div id="crawl-completion-banner" class="hidden p-4 rounded-xl bg-emerald-50 border border-emerald-200 shadow-xs transition-all">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-xl shrink-0 shadow-sm shadow-emerald-500/20">
+                    <i class="bi bi-check2-circle"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-emerald-950 m-0" id="completion-title">
+                        Sesi Crawling Selesai!
+                    </h3>
+                    <p class="text-xs text-emerald-700 m-0 mt-0.5" id="completion-desc">
+                        Seluruh halaman dan tautan berhasil diekstrak dan disimpan ke database.
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 self-end sm:self-auto">
+                <a href="{{ url_for('pages.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-100/50 shadow-2xs transition-colors">
+                    <i class="bi bi-file-earmark-text"></i> Data Halaman
+                </a>
+                <a href="{{ url_for('graph.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-2xs shadow-blue-500/20 transition-colors">
+                    <i class="bi bi-diagram-3"></i> Visual Graf
+                </a>
+                <a href="{{ url_for('pagerank.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs shadow-emerald-500/20 transition-colors">
+                    <i class="bi bi-calculator"></i> Hitung PageRank
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <!-- 1. Form Konfigurasi Crawling (7 Cols) -->
+        <div class="xl:col-span-7 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-sliders text-pink-600"></i> Parameter Web Crawling
+                </h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gradient-to-r from-pink-50 to-blue-50 text-pink-700 border border-pink-200">
+                    Algoritma BFS
+                </span>
+            </div>
+            <div class="p-5 flex-1">
+                <form id="form-crawling" method="POST" action="{{ url_for('crawling.start_crawl') }}" class="space-y-4">
+                    <!-- Seed URL Input -->
+                    <div>
+                        <label for="start_url" class="block text-xs font-bold text-slate-700 mb-1">
+                            URL Awal (Seed URL) <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="relative rounded-lg shadow-xs">
+                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                                <i class="bi bi-link-45deg text-base"></i>
+                            </div>
+                            <input type="url" class="block w-full rounded-lg border border-slate-300 pl-10 pr-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20" 
+                                   id="start_url" name="start_url"
+                                   value="{{ form_data.start_url if form_data else 'https://trunojoyo.ac.id/' }}"
+                                   placeholder="https://example.ac.id/" required>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1 mb-0">
+                            Sistem akan memulai penelusuran hyperlink internal dan eksternal secara rekursif dari URL ini.
+                        </p>
+                    </div>
+
+                    <!-- Max Pages Input -->
+                    <div>
+                        <label for="max_pages" class="block text-xs font-bold text-slate-700 mb-1">
+                            Batas Maksimal Halaman <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="relative rounded-lg shadow-xs">
+                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                                <i class="bi bi-file-earmark-text text-base"></i>
+                            </div>
+                            <input type="number" class="block w-full rounded-lg border border-slate-300 pl-10 pr-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20" 
+                                   id="max_pages" name="max_pages"
+                                   value="{{ form_data.max_pages if form_data else 300 }}" min="1" max="300" required>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1 mb-0">
+                            Maksimal 300 halaman HTML unik yang berhasil di-crawl dalam satu sesi (default: 300).
+                        </p>
+                    </div>
+
+                    <!-- Info Konfigurasi Default Grid -->
+                    <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
+                            <div><i class="bi bi-shield-check text-emerald-500 me-1"></i> Respect Robots.txt: <strong>Aktif</strong></div>
+                            <div><i class="bi bi-hourglass-split text-pink-500 me-1"></i> Request Delay: <strong>0.5 detik</strong></div>
+                            <div><i class="bi bi-clock-history text-blue-500 me-1"></i> Request Timeout: <strong>15 detik</strong></div>
+                            <div><i class="bi bi-fingerprint text-purple-500 me-1"></i> Hash URL: <strong>SHA-256</strong></div>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="flex flex-wrap items-center gap-2 pt-2">
+                        <button type="submit" id="btn-submit-crawl" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-r from-pink-500 via-rose-500 to-blue-600 hover:from-pink-600 hover:to-blue-700 shadow-sm shadow-pink-500/20 transition-all cursor-pointer">
+                            <i id="btn-crawl-icon" class="bi bi-play-circle-fill"></i>
+                            <span id="btn-crawl-label">Mulai Crawling</span>
+                        </button>
+                        <button type="button" id="btn-stop-crawl" class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer">
+                            <i class="bi bi-stop-circle-fill text-rose-600"></i> Hentikan Crawling
+                        </button>
+                        <button type="button" id="btn-reset-crawl" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition-colors cursor-pointer">
+                            <i class="bi bi-arrow-counterclockwise"></i> Reset Form
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 2. Status Proses & Progress (5 Cols) -->
+        <div class="xl:col-span-5 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-activity text-pink-600"></i> Status Sesi Terakhir
+                </h2>
+                <span id="session-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold
+                    {% if latest_session and latest_session.status == 'completed' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                    {% elif latest_session and latest_session.status == 'running' %}bg-blue-50 text-blue-700 border border-blue-200
+                    {% elif latest_session and latest_session.status == 'failed' %}bg-rose-50 text-rose-700 border border-rose-200
+                    {% else %}bg-slate-100 text-slate-600 border border-slate-200{% endif %}">
+                    <span id="session-status-dot" class="w-1.5 h-1.5 rounded-full bg-current {% if latest_session and latest_session.status == 'running' %}animate-ping{% endif %}"></span>
+                    <span id="session-status-text">{{ latest_session.status | capitalize if latest_session else 'Siap' }}</span>
+                </span>
+            </div>
+            <div class="p-5 flex-1 flex flex-col justify-between">
+                <div>
+                    <!-- Active Link Being Crawled Live Banner (Real-time indicator) -->
+                    <div id="live-crawl-card" class="mb-4 p-3 rounded-xl bg-gradient-to-r from-pink-50/90 via-purple-50/70 to-blue-50/90 border border-pink-200/90 shadow-2xs {% if not latest_session or latest_session.status != 'running' %}hidden{% endif %} transition-all">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex items-center gap-2 text-xs font-bold text-pink-900">
+                                <span class="relative flex h-2.5 w-2.5">
+                                    <span id="live-ping-dot" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75"></span>
+                                    <span id="live-static-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-pink-600"></span>
+                                </span>
+                                <span id="live-card-header-text">Menelusuri Link Ke-<span id="live-link-idx" class="text-pink-700 font-extrabold text-sm">1</span>:</span>
+                            </div>
+                            <span id="live-status-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-pink-700 border border-pink-200 shadow-2xs">
+                                <i class="bi bi-arrow-repeat animate-spin text-pink-600"></i> Sedang Crawling
+                            </span>
+                        </div>
+                        <div class="bg-white/95 rounded-lg p-2.5 border border-pink-100">
+                            <div class="text-[10px] text-slate-400 font-semibold mb-0.5 uppercase tracking-wider">URL Target Aktif:</div>
+                            <div id="live-current-url" class="font-mono text-xs text-pink-900 break-all line-clamp-2 select-all" title="">
+                                {{ latest_session.start_url if latest_session else 'Menunggu proses dimulai...' }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Progress Bar -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-1.5 text-xs">
+                            <span class="font-medium text-slate-500">Progress Crawling</span>
+                            <span id="progress-text" class="font-bold text-pink-600">{{ pct }}% ({{ latest_session.total_crawled if latest_session else 0 }} / {{ latest_session.max_pages if latest_session else 300 }})</span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                            <div id="progress-bar-fill" class="bg-gradient-to-r from-pink-500 via-rose-500 to-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Mini Stats Grid -->
+                    <div class="grid grid-cols-2 gap-3 mb-4">
+                        <div class="p-3 bg-pink-50/50 rounded-xl border border-pink-100 text-center">
+                            <span class="block text-[11px] text-slate-400 font-medium">Ditemukan</span>
+                            <span id="stat-discovered" class="text-lg font-extrabold text-slate-800 leading-tight">{{ latest_session.total_discovered if latest_session else 0 }}</span>
+                        </div>
+                        <div class="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100 text-center">
+                            <span class="block text-[11px] text-slate-400 font-medium">Berhasil</span>
+                            <span id="stat-crawled" class="text-lg font-extrabold text-emerald-600 leading-tight">{{ latest_session.total_crawled if latest_session else 0 }}</span>
+                        </div>
+                        <div class="p-3 bg-rose-50/50 rounded-xl border border-rose-100 text-center">
+                            <span class="block text-[11px] text-slate-400 font-medium">Gagal</span>
+                            <span id="stat-failed" class="text-lg font-extrabold text-rose-600 leading-tight">{{ latest_session.total_failed if latest_session else 0 }}</span>
+                        </div>
+                        <div class="p-3 bg-blue-50/50 rounded-xl border border-blue-100 text-center">
+                            <span class="block text-[11px] text-slate-400 font-medium">Hyperlink</span>
+                            <span id="stat-links" class="text-lg font-extrabold text-blue-600 leading-tight">{{ latest_links_count }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notice / Information -->
+                <div id="session-info-card" class="p-3 rounded-xl bg-gradient-to-r from-pink-50/70 to-blue-50/70 border border-pink-200/80 text-xs text-slate-800 flex items-start gap-2.5">
+                    <i class="bi bi-info-circle-fill text-pink-600 text-base shrink-0 mt-0.5"></i>
+                    <div id="session-info-content">
+                        {% if latest_session %}
+                            <strong>Sesi #<span id="info-session-id">{{ latest_session.id }}</span>:</strong> URL Seed: <code id="info-seed-url" class="text-pink-700 bg-white px-1.5 py-0.5 rounded font-mono">{{ latest_session.start_url }}</code>
+                            <br><span id="info-start-time" class="text-slate-500 mt-1 block">Dimulai: {{ latest_session.started_at.strftime('%d-%m-%Y %H:%M:%S') if latest_session.started_at else '-' }}</span>
+                        {% else %}
+                            <strong>Informasi:</strong> Belum ada sesi crawling aktif. Masukkan URL awal dan batas halaman untuk memulai proses penelusuran.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Area Log Aktivitas Crawling -->
+    <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                <i class="bi bi-terminal text-pink-600"></i> Log Aktivitas Crawling
+            </h2>
+            <div class="flex items-center gap-2">
+                <span id="log-count-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    Tabel: crawl_logs ({{ recent_logs|length }} catatan)
+                </span>
+                <button type="button" id="btn-clear-logs-view" class="text-[11px] text-slate-400 hover:text-slate-600 font-medium px-2 py-0.5 rounded border border-transparent hover:border-slate-200 transition-colors cursor-pointer">
+                    Bersihkan Layar
+                </button>
+            </div>
+        </div>
+        <div class="p-0">
+            <div id="log-terminal" data-lenis-prevent class="bg-slate-950 text-slate-200 p-4 font-mono text-xs overflow-y-auto max-h-72 leading-relaxed scroll-smooth">
+                {% if recent_logs and recent_logs|length > 0 %}
+                    {% for log in recent_logs %}
+                        <div class="py-0.5 flex items-start gap-2 log-row" data-log-id="{{ log.id }}">
+                            <span class="text-slate-500 select-none shrink-0">[{{ log.created_at.strftime('%H:%M:%S') if log.created_at else '' }}]</span>
+                            <span class="font-bold uppercase shrink-0 {% if log.log_level == 'INFO' %}text-cyan-400{% elif log.log_level == 'WARNING' %}text-amber-400{% else %}text-rose-400{% endif %}">[{{ log.log_level }}]</span>
+                            <span class="text-slate-300 break-all">{{ log.message }}</span>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div id="log-empty-msg" class="text-slate-500 text-center py-4">
+                        Belum ada aktivitas crawling tercatat pada sesi ini.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Tabel Riwayat Sesi Crawling -->
+    <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                <i class="bi bi-clock-history text-pink-600"></i> Riwayat Seluruh Sesi Crawling
+            </h2>
+        </div>
+        <div class="p-0">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider">
+                        <tr>
+                            <th class="py-3 px-4 w-16 text-center">ID</th>
+                            <th class="py-3 px-4">URL Awal (Seed)</th>
+                            <th class="py-3 px-4 w-28 text-center">Maksimal</th>
+                            <th class="py-3 px-4 w-28 text-center">Ditemukan</th>
+                            <th class="py-3 px-4 w-28 text-center">Berhasil</th>
+                            <th class="py-3 px-4 w-28 text-center">Gagal</th>
+                            <th class="py-3 px-4 w-28 text-center">Status</th>
+                            <th class="py-3 px-4 w-36">Waktu Mulai</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sessions-table-body" class="divide-y divide-slate-100 text-slate-700">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <tr id="session-row-{{ s.id }}" class="hover:bg-slate-50/60 transition-colors">
+                                    <td class="py-3 px-4 text-center font-bold text-slate-800">#{{ s.id }}</td>
+                                    <td class="py-3 px-4 font-mono text-slate-900 truncate max-w-xs">{{ s.start_url }}</td>
+                                    <td class="py-3 px-4 text-center font-semibold">{{ s.max_pages }}</td>
+                                    <td class="py-3 px-4 text-center col-discovered">{{ s.total_discovered }}</td>
+                                    <td class="py-3 px-4 text-center font-bold text-emerald-600 col-crawled">{{ s.total_crawled }}</td>
+                                    <td class="py-3 px-4 text-center font-bold {% if s.total_failed > 0 %}text-rose-600{% else %}text-slate-400{% endif %} col-failed">{{ s.total_failed }}</td>
+                                    <td class="py-3 px-4 text-center col-status">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold
+                                            {% if s.status == 'completed' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                                            {% elif s.status == 'running' %}bg-blue-50 text-blue-700 border border-blue-200
+                                            {% elif s.status == 'failed' %}bg-rose-50 text-rose-700 border border-rose-200
+                                            {% else %}bg-slate-100 text-slate-600 border border-slate-200{% endif %}">
+                                            {{ s.status | capitalize }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-4 text-slate-500">{{ s.started_at.strftime('%d-%m-%Y %H:%M') if s.started_at else '-' }}</td>
+                                </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr id="sessions-empty-row">
+                                <td colspan="8" class="py-8 text-center text-slate-500">
+                                    Belum ada sesi crawling yang tercatat.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Real-time Crawling Monitor Script (100% Pure JavaScript) -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const meta = document.getElementById('crawling-meta');
+    const initialSessionId = meta && meta.dataset.activeSessionId ? parseInt(meta.dataset.activeSessionId, 10) : null;
+    const initialLatestUrl = meta ? (meta.dataset.latestUrl || '') : '';
+    const initialPct = meta ? parseInt(meta.dataset.initialPct || '0', 10) : 0;
+    let totalLogsCount = meta ? parseInt(meta.dataset.totalLogs || '0', 10) : 0;
+
+    const form = document.getElementById('form-crawling');
+    const btnSubmit = document.getElementById('btn-submit-crawl');
+    const btnStop = document.getElementById('btn-stop-crawl');
+    const btnReset = document.getElementById('btn-reset-crawl');
+    const btnCrawlIcon = document.getElementById('btn-crawl-icon');
+    const btnCrawlLabel = document.getElementById('btn-crawl-label');
+
+    const liveCard = document.getElementById('live-crawl-card');
+    const liveLinkIdx = document.getElementById('live-link-idx');
+    const liveCurrentUrl = document.getElementById('live-current-url');
+    const liveStatusPill = document.getElementById('live-status-pill');
+    const livePingDot = document.getElementById('live-ping-dot');
+    const liveStaticDot = document.getElementById('live-static-dot');
+    const liveCardHeader = document.getElementById('live-card-header-text');
+
+    const statusBadge = document.getElementById('session-status-badge');
+    const statusDot = document.getElementById('session-status-dot');
+    const statusText = document.getElementById('session-status-text');
+
+    const progressBar = document.getElementById('progress-bar-fill');
+    const progressText = document.getElementById('progress-text');
+
+    const statDiscovered = document.getElementById('stat-discovered');
+    const statCrawled = document.getElementById('stat-crawled');
+    const statFailed = document.getElementById('stat-failed');
+    const statLinks = document.getElementById('stat-links');
+
+    const logTerminal = document.getElementById('log-terminal');
+    const logCountBadge = document.getElementById('log-count-badge');
+    const logEmptyMsg = document.getElementById('log-empty-msg');
+    const btnClearLogs = document.getElementById('btn-clear-logs-view');
+
+    const completionBanner = document.getElementById('crawl-completion-banner');
+    const completionTitle = document.getElementById('completion-title');
+    const completionDesc = document.getElementById('completion-desc');
+
+    let currentSessionId = initialSessionId;
+    let pollingTimer = null;
+    let highestLogId = 0;
+
+    // Initialize progress bar width cleanly from meta without inline style Jinja syntax
+    if (progressBar) {
+        progressBar.style.width = Math.min(Math.max(initialPct, 0), 100) + '%';
+    }
+
+    // Find highest initial log ID
+    document.querySelectorAll('.log-row').forEach(function (el) {
+        const id = parseInt(el.getAttribute('data-log-id'), 10);
+        if (id && id > highestLogId) highestLogId = id;
+    });
+
+    // Auto-scroll log to bottom on start
+    if (logTerminal) {
+        logTerminal.scrollTop = logTerminal.scrollHeight;
+    }
+
+    // Clear log view
+    if (btnClearLogs) {
+        btnClearLogs.addEventListener('click', function () {
+            logTerminal.innerHTML = '<div class="text-slate-500 text-center py-4">Tampilan log dibersihkan. Catatan baru akan tetap muncul saat proses berjalan.</div>';
+        });
+    }
+
+    // Reset Form
+    if (btnReset) {
+        btnReset.addEventListener('click', function () {
+            document.getElementById('start_url').value = 'https://trunojoyo.ac.id/';
+            document.getElementById('max_pages').value = 300;
+        });
+    }
+
+    // If an existing session is running on page load, resume polling immediately
+    if (currentSessionId) {
+        setUIStateRunning(currentSessionId, initialLatestUrl);
+        startPolling(currentSessionId);
+    }
+
+    // Intercept Form Submit for Dynamic Real-Time Crawling
+    if (form) {
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+
+            const startUrl = document.getElementById('start_url').value.trim();
+            const maxPages = parseInt(document.getElementById('max_pages').value, 10);
+
+            if (!startUrl) {
+                alert('Silakan masukkan URL awal (seed URL).');
+                return;
+            }
+
+            if (isNaN(maxPages) || maxPages < 1 || maxPages > 300) {
+                alert('Batas maksimal halaman harus antara 1 dan 300.');
+                return;
+            }
+
+            // Hide completion banner
+            if (completionBanner) completionBanner.classList.add('hidden');
+
+            // Update Button State to Loading
+            btnSubmit.disabled = true;
+            btnSubmit.classList.add('opacity-80', 'cursor-not-allowed');
+            btnCrawlIcon.className = 'bi bi-arrow-repeat animate-spin';
+            btnCrawlLabel.textContent = 'Memulai Crawling...';
+
+            try {
+                const submitUrl = form.getAttribute('action') || '/crawling/start';
+                const response = await fetch(submitUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-Requested-With": "XMLHttpRequest",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({
+                        start_url: startUrl,
+                        max_pages: maxPages,
+                        mode: "async"
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success && data.session_id) {
+                    currentSessionId = data.session_id;
+                    setUIStateRunning(currentSessionId, startUrl, maxPages);
+
+                    // Add start log to terminal
+                    appendLogEntry({
+                        time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+                        level: 'INFO',
+                        message: 'Memulai penelusuran BFS untuk ' + startUrl + ' (Target: ' + maxPages + ' halaman).'
+                    });
+
+                    startPolling(currentSessionId);
+                } else {
+                    alert('Gagal memulai crawling: ' + (data.message || 'Terjadi kesalahan sistem'));
+                    resetUIState();
+                }
+            } catch (error) {
+                console.error('Error starting crawl:', error);
+                alert('Gagal menghubungi server untuk memulai crawling: ' + error.message);
+                resetUIState();
+            }
+        });
+    }
+
+    // Handle Stop Crawling Click
+    if (btnStop) {
+        btnStop.addEventListener('click', async function () {
+            if (!currentSessionId) return;
+
+            btnStop.disabled = true;
+            btnStop.innerHTML = '<i class="bi bi-arrow-repeat animate-spin"></i> Menghentikan...';
+
+            try {
+                const res = await fetch('{{ url_for("crawling.stop_crawl", session_id=0) }}'.replace('/0', '/' + currentSessionId), { method: 'POST' });
+                const data = await res.json();
+                appendLogEntry({
+                    time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+                    level: 'WARNING',
+                    message: data.message || 'Penghentian crawling diminta oleh pengguna.'
+                });
+            } catch (err) {
+                console.error('Error stopping crawl:', err);
+            }
+        });
+    }
+
+    function setUIStateRunning(sessionId, url, maxPages) {
+        // Submit Button State
+        btnSubmit.disabled = true;
+        btnSubmit.classList.add('opacity-80', 'cursor-not-allowed');
+        btnCrawlIcon.className = 'bi bi-arrow-repeat animate-spin';
+        btnCrawlLabel.textContent = 'Crawling Sedang Berjalan...';
+
+        // Show Stop Button
+        if (btnStop) {
+            btnStop.classList.remove('hidden');
+            btnStop.disabled = false;
+            btnStop.innerHTML = '<i class="bi bi-stop-circle-fill text-rose-600"></i> Hentikan Crawling';
+        }
+
+        // Live Crawl Card Active Styling
+        if (liveCard) {
+            liveCard.classList.remove('hidden');
+            liveCard.className = 'mb-4 p-3 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/90 shadow-2xs transition-all';
+        }
+        if (liveCardHeader) {
+            liveCardHeader.innerHTML = 'Menelusuri Link Ke-<span id="live-link-idx" class="text-blue-700 font-extrabold text-sm">1</span>:';
+        }
+        if (liveStatusPill) {
+            liveStatusPill.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-blue-700 border border-blue-200 shadow-2xs';
+            liveStatusPill.innerHTML = '<i class="bi bi-arrow-repeat animate-spin text-blue-600"></i> Sedang Crawling';
+        }
+        if (livePingDot) {
+            livePingDot.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75';
+        }
+        if (liveStaticDot) {
+            liveStaticDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600';
+        }
+
+        if (liveCurrentUrl) {
+            liveCurrentUrl.textContent = url || 'Menghubungi server...';
+            liveCurrentUrl.title = url || '';
+        }
+
+        // Status Badge in Header
+        if (statusBadge) {
+            statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200';
+        }
+        if (statusDot) {
+            statusDot.className = 'w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping';
+        }
+        if (statusText) {
+            statusText.textContent = 'Running';
+        }
+
+        // Session Info content
+        const sessionInfoContent = document.getElementById('session-info-content');
+        if (sessionInfoContent) {
+            sessionInfoContent.innerHTML = '<strong>Sesi #' + sessionId + ':</strong> URL Seed: <code class="text-blue-700 bg-white px-1.5 py-0.5 rounded font-mono">' + escapeHtml(url) + '</code><br><span class="text-slate-500 mt-1 block">Status: Sedang mengeksplorasi link aktif via BFS...</span>';
+        }
+    }
+
+    function resetUIState() {
+        btnSubmit.disabled = false;
+        btnSubmit.classList.remove('opacity-80', 'cursor-not-allowed');
+        btnCrawlIcon.className = 'bi bi-play-circle-fill';
+        btnCrawlLabel.textContent = 'Mulai Crawling';
+
+        if (btnStop) {
+            btnStop.classList.add('hidden');
+        }
+    }
+
+    function startPolling(sessionId) {
+        if (pollingTimer) {
+            clearInterval(pollingTimer);
+            pollingTimer = null;
+        }
+
+        pollingTimer = setInterval(async function () {
+            try {
+                const res = await fetch('{{ url_for("crawling.crawl_status", session_id=0) }}'.replace('/0', '/' + sessionId) + '?since_id=' + highestLogId);
+                if (!res.ok) {
+                    console.warn('Status poll HTTP status:', res.status);
+                    return;
+                }
+
+                const data = await res.json();
+                if (!data || !data.success) return;
+
+                // 1. Update Progress Bar & Text
+                const pct = (data.max_pages > 0)
+                    ? Math.min(Math.round((data.total_crawled / data.max_pages) * 100), 100)
+                    : 0;
+
+                if (progressBar) progressBar.style.width = pct + '%';
+                if (progressText) progressText.textContent = pct + '% (' + data.total_crawled + ' / ' + data.max_pages + ')';
+
+                // 2. Update Live Link Indicator (which link is being crawled)
+                if (data.current_url && liveCurrentUrl) {
+                    liveCurrentUrl.textContent = data.current_url;
+                    liveCurrentUrl.title = data.current_url;
+                }
+                const linkIdxEl = document.getElementById('live-link-idx');
+                if (data.current_index && linkIdxEl) {
+                    linkIdxEl.textContent = data.current_index;
+                }
+
+                // 3. Update Mini Stats
+                if (statDiscovered) statDiscovered.textContent = data.total_discovered || 0;
+                if (statCrawled) statCrawled.textContent = data.total_crawled || 0;
+                if (statFailed) statFailed.textContent = data.total_failed || 0;
+                if (statLinks) statLinks.textContent = data.links_count || 0;
+
+                // 4. Append new logs
+                if (data.logs && data.logs.length > 0) {
+                    if (logEmptyMsg) logEmptyMsg.style.display = 'none';
+
+                    data.logs.forEach(function (log) {
+                        appendLogEntry(log);
+                        if (log.id && log.id > highestLogId) {
+                            highestLogId = log.id;
+                        }
+                    });
+                }
+
+                // 5. Update row in table if exists
+                updateTableRow(sessionId, data);
+
+                // 6. Check Completion: If finished, stop timer immediately and switch off animation!
+                const isFinished = (
+                    data.status === 'completed' ||
+                    data.status === 'failed' ||
+                    data.status === 'cancelled' ||
+                    data.is_active === false ||
+                    (data.max_pages > 0 && data.total_crawled >= data.max_pages)
+                );
+
+                if (isFinished) {
+                    clearInterval(pollingTimer);
+                    pollingTimer = null;
+                    onCrawlFinished(data);
+                }
+            } catch (err) {
+                console.error('Error during status poll:', err);
+            }
+        }, 750);
+    }
+
+    function appendLogEntry(log) {
+        if (!logTerminal) return;
+
+        totalLogsCount++;
+        if (logCountBadge) {
+            logCountBadge.textContent = 'Tabel: crawl_logs (' + totalLogsCount + ' catatan)';
+        }
+
+        const div = document.createElement('div');
+        div.className = 'py-0.5 flex items-start gap-2 log-row';
+        if (log.id) div.setAttribute('data-log-id', log.id);
+
+        let levelColor = 'text-cyan-400';
+        if (log.level === 'WARNING') levelColor = 'text-amber-400';
+        else if (log.level === 'ERROR') levelColor = 'text-rose-400';
+
+        div.innerHTML = '<span class="text-slate-500 select-none shrink-0">[' + (log.time || '--:--:--') + ']</span>' +
+            '<span class="font-bold uppercase shrink-0 ' + levelColor + '">[' + (log.level || 'INFO') + ']</span>' +
+            '<span class="text-slate-300 break-all">' + escapeHtml(log.message || '') + '</span>';
+
+        logTerminal.appendChild(div);
+        logTerminal.scrollTop = logTerminal.scrollHeight;
+    }
+
+    function onCrawlFinished(data) {
+        // Stop timer completely
+        if (pollingTimer) {
+            clearInterval(pollingTimer);
+            pollingTimer = null;
+        }
+
+        // Reset submit button state
+        resetUIState();
+
+        const isSuccess = (data.status === 'completed' || (data.max_pages > 0 && data.total_crawled >= data.max_pages));
+
+        // Turn off all loading animations and update the Live Banner to Completed state
+        if (liveCard) {
+            liveCard.classList.remove('hidden');
+            liveCard.className = isSuccess
+                ? 'mb-4 p-3 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/90 shadow-2xs transition-all'
+                : 'mb-4 p-3 rounded-xl bg-gradient-to-r from-rose-50 to-amber-50 border border-rose-200/90 shadow-2xs transition-all';
+        }
+        if (liveCardHeader) {
+            liveCardHeader.innerHTML = isSuccess
+                ? 'Proses Crawling Selesai: <span class="text-emerald-700 font-extrabold">' + data.total_crawled + ' Halaman</span> Berhasil Diekstrak'
+                : 'Proses Crawling Berhenti: <span class="text-rose-700 font-extrabold">' + data.total_crawled + ' Halaman</span>';
+        }
+        if (liveStatusPill) {
+            // STOP ANIMATION: remove animate-spin and set to static checkmark
+            liveStatusPill.className = isSuccess
+                ? 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs'
+                : 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs';
+            liveStatusPill.innerHTML = isSuccess
+                ? '<i class="bi bi-check-circle-fill text-emerald-600"></i> Selesai'
+                : '<i class="bi bi-x-circle-fill text-rose-600"></i> ' + (data.status === 'cancelled' ? 'Dibatalkan' : 'Gagal');
+        }
+        if (livePingDot) {
+            livePingDot.className = 'hidden'; // STOP ping animation
+        }
+        if (liveStaticDot) {
+            liveStaticDot.className = isSuccess
+                ? 'relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600'
+                : 'relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600';
+        }
+
+        // Update Header Status Badge (NO animate-ping)
+        if (statusBadge && statusDot && statusText) {
+            if (isSuccess) {
+                statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+                statusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-600';
+                statusText.textContent = 'Completed';
+            } else if (data.status === 'cancelled') {
+                statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+                statusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-600';
+                statusText.textContent = 'Cancelled';
+            } else {
+                statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+                statusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-600';
+                statusText.textContent = 'Failed';
+            }
+        }
+
+        // Final Progress Bar calculation
+        if (progressBar && progressText && data.max_pages > 0) {
+            const finalPct = Math.min(Math.round((data.total_crawled / data.max_pages) * 100), 100);
+            progressBar.style.width = finalPct + '%';
+            progressText.textContent = finalPct + '% (' + data.total_crawled + ' / ' + data.max_pages + ')';
+        }
+
+        // Show Completion Banner
+        if (completionBanner) {
+            completionBanner.classList.remove('hidden');
+            if (completionTitle) {
+                completionTitle.textContent = isSuccess
+                    ? 'Sesi Crawling #' + data.session_id + ' Selesai!'
+                    : 'Sesi Crawling #' + data.session_id + ' ' + (data.status === 'cancelled' ? 'Dihentikan' : 'Gagal');
+            }
+            if (completionDesc) {
+                completionDesc.innerHTML = 'Berhasil: <strong>' + data.total_crawled + '</strong> halaman HTML | ' +
+                    'Gagal: <strong>' + data.total_failed + '</strong> | ' +
+                    'Total Ditemukan: <strong>' + data.total_discovered + '</strong> | ' +
+                    'Hyperlink: <strong>' + data.links_count + '</strong>.';
+            }
+        }
+
+        // Final Table row update
+        updateTableRow(data.session_id, data);
+    }
+
+    function updateTableRow(sessionId, data) {
+        let row = document.getElementById('session-row-' + sessionId);
+        const tbody = document.getElementById('sessions-table-body');
+        const emptyRow = document.getElementById('sessions-empty-row');
+
+        if (emptyRow) emptyRow.remove();
+
+        const isSuccess = (data.status === 'completed' || (data.max_pages > 0 && data.total_crawled >= data.max_pages));
+        let badgeClass = 'bg-blue-50 text-blue-700 border border-blue-200';
+        let badgeText = data.status || 'Running';
+
+        if (isSuccess) {
+            badgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+            badgeText = 'Completed';
+        } else if (data.status === 'failed') {
+            badgeClass = 'bg-rose-50 text-rose-700 border border-rose-200';
+            badgeText = 'Failed';
+        } else if (data.status === 'cancelled') {
+            badgeClass = 'bg-amber-50 text-amber-700 border border-amber-200';
+            badgeText = 'Cancelled';
+        }
+
+        if (!row && tbody) {
+            // Prepend new row if it didn't exist
+            row = document.createElement('tr');
+            row.id = 'session-row-' + sessionId;
+            row.className = 'hover:bg-slate-50/60 transition-colors';
+            row.innerHTML = '<td class="py-3 px-4 text-center font-bold text-slate-800">#' + sessionId + '</td>' +
+                '<td class="py-3 px-4 font-mono text-slate-900 truncate max-w-xs">' + escapeHtml(data.current_url || '') + '</td>' +
+                '<td class="py-3 px-4 text-center font-semibold">' + data.max_pages + '</td>' +
+                '<td class="py-3 px-4 text-center col-discovered">' + (data.total_discovered || 0) + '</td>' +
+                '<td class="py-3 px-4 text-center font-bold text-emerald-600 col-crawled">' + (data.total_crawled || 0) + '</td>' +
+                '<td class="py-3 px-4 text-center font-bold col-failed ' + (data.total_failed > 0 ? 'text-rose-600' : 'text-slate-400') + '">' + (data.total_failed || 0) + '</td>' +
+                '<td class="py-3 px-4 text-center col-status">' +
+                '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ' + badgeClass + '">' +
+                escapeHtml(badgeText) +
+                '</span></td>' +
+                '<td class="py-3 px-4 text-slate-500">Baru saja</td>';
+            tbody.insertBefore(row, tbody.firstChild);
+            return;
+        }
+
+        if (row) {
+            const colDiscovered = row.querySelector('.col-discovered');
+            const colCrawled = row.querySelector('.col-crawled');
+            const colFailed = row.querySelector('.col-failed');
+            const colStatus = row.querySelector('.col-status');
+
+            if (colDiscovered) colDiscovered.textContent = data.total_discovered || 0;
+            if (colCrawled) colCrawled.textContent = data.total_crawled || 0;
+            if (colFailed) {
+                colFailed.textContent = data.total_failed || 0;
+                colFailed.className = 'py-3 px-4 text-center font-bold col-failed ' + (data.total_failed > 0 ? 'text-rose-600' : 'text-slate-400');
+            }
+            if (colStatus) {
+                colStatus.innerHTML = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ' + badgeClass + '">' +
+                    escapeHtml(badgeText) +
+                    '</span>';
+            }
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+});
+</script>
+{% endblock %}

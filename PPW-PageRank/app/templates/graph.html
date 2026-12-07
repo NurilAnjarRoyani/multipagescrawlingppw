@@ -1,0 +1,478 @@
+{% extends "base.html" %}
+
+{% block title %}Visualisasi Graf Interaktif{% endblock %}
+{% block page_title %}Graph Visualization{% endblock %}
+{% block page_subtitle %}Visualisasi Directed Graph Hyperlink Antarhalaman Website{% endblock %}
+
+{% block extra_css %}
+<!-- Vis.js Network CSS -->
+<link rel="stylesheet" href="https://unpkg.com/vis-network/styles/vis-network.min.css">
+<style>
+    #visjs-network-canvas {
+        width: 100%;
+        height: 540px;
+        background: #ffffff;
+        border-radius: 0.75rem;
+        outline: none;
+    }
+    .link-list-scroll {
+        max-height: 180px;
+        overflow-y: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Sesi & Quick Stats Toolbar -->
+    <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <!-- Dropdown Pemilihan Sesi -->
+            <div class="flex items-center gap-2 max-w-md w-full">
+                <span class="text-xs font-bold text-slate-500 whitespace-nowrap">
+                    <i class="bi bi-clock-history"></i> Pilih Sesi:
+                </span>
+                <form method="GET" action="{{ url_for('graph.index') }}" class="flex-1 m-0">
+                    <select name="session_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="this.form.submit()">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>
+                                    Sesi #{{ s.id }} - {{ s.start_url[:40] }} ({{ s.total_crawled }} Halaman)
+                                </option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="">-- Belum ada sesi tersedia --</option>
+                        {% endif %}
+                    </select>
+                </form>
+            </div>
+
+            <!-- Kontrol Navigasi Canvas -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <div class="relative rounded-lg shadow-xs max-w-[220px]">
+                    <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                        <i class="bi bi-search text-xs"></i>
+                    </div>
+                    <input type="text" id="input-search-node" class="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" placeholder="Cari ID / URL node..." {% if not vis_data or vis_data.total_nodes == 0 %}disabled{% endif %}>
+                </div>
+                <button type="button" class="p-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs transition-colors" id="btn-fit-graph" title="Reset Zoom / Fit Canvas" {% if not vis_data or vis_data.total_nodes == 0 %}disabled{% endif %}>
+                    <i class="bi bi-arrows-fullscreen"></i>
+                </button>
+                <button type="button" class="p-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs transition-colors" id="btn-zoom-in" title="Zoom In" {% if not vis_data or vis_data.total_nodes == 0 %}disabled{% endif %}>
+                    <i class="bi bi-zoom-in"></i>
+                </button>
+                <button type="button" class="p-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs transition-colors" id="btn-zoom-out" title="Zoom Out" {% if not vis_data or vis_data.total_nodes == 0 %}disabled{% endif %}>
+                    <i class="bi bi-zoom-out"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Ringkasan Topologi Graf & PageRank (4 Stat Badges) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Total Node</span>
+                <span class="text-2xl font-extrabold text-pink-600 leading-tight">{{ stats.total_nodes if stats else 0 }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Halaman sukses</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                <i class="bi bi-circle"></i>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Directed Edges</span>
+                <span class="text-2xl font-extrabold text-blue-600 leading-tight">{{ stats.total_edges if stats else 0 }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Relasi hyperlink berarah</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="bi bi-arrow-right"></i>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Skor PageRank Max</span>
+                <span class="text-2xl font-extrabold text-pink-600 leading-tight font-mono">
+                    {% if pr_summary %}
+                        {{ "%.6f"|format(pr_summary.max_score) }}
+                    {% elif vis_data and vis_data.nodes and vis_data.nodes|length > 0 %}
+                        {{ "%.6f"|format(vis_data.nodes[0].pagerank_score) }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </span>
+                <span class="block text-[11px] text-slate-400 mt-1">Otoritas simpul Rank #1</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                <i class="bi bi-trophy"></i>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Average Degree</span>
+                <span class="text-2xl font-extrabold text-blue-600 leading-tight">{{ "%.2f"|format(stats.avg_degree) if stats else '0.00' }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Derajat rata-rata (in+out)</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="bi bi-bezier2"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Canvas Visualisasi Graf & Panel Detail Node -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <!-- Canvas Graf (8 cols) -->
+        <div class="xl:col-span-8 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-share text-pink-600"></i> Canvas Graf Berarah
+                </h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    <i class="bi bi-info-circle me-1"></i> Klik node untuk melihat relasi
+                </span>
+            </div>
+            <div class="p-0 relative flex-1">
+                {% if vis_data and vis_data.total_nodes > 0 %}
+                    <div id="visjs-network-canvas" data-lenis-prevent></div>
+                {% else %}
+                    <div class="py-16 text-center">
+                        <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-xl">
+                            <i class="bi bi-diagram-3"></i>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800 mb-1">Graf Belum Memiliki Node</h3>
+                        <p class="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                            Sesi crawling ini belum memiliki halaman HTML yang berhasil di-crawl. Silakan jalankan proses crawling pada menu Web Crawling terlebih dahulu.
+                        </p>
+                        <a href="{{ url_for('crawling.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors no-underline">
+                            <i class="bi bi-play-circle"></i> Buka Menu Web Crawling
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Panel Detail Node & Relasi Link (4 cols) -->
+        <div class="xl:col-span-4 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-info-square text-cyan-600"></i> Detail Node Terpilih
+                </h2>
+            </div>
+            <div class="p-5 flex-1 flex flex-col justify-between" id="node-inspector-panel">
+                <!-- Default State Saat Belum Ada Node yang Diklik -->
+                <div id="inspector-placeholder" class="text-center py-12 text-slate-400">
+                    <i class="bi bi-cursor text-3xl block mb-2 text-slate-300"></i>
+                    <h4 class="text-sm font-bold text-slate-700 mb-1">Belum Ada Node Terpilih</h4>
+                    <p class="text-xs text-slate-400 max-w-xs mx-auto m-0">
+                        Klik salah satu node lingkaran pada graf untuk melihat detail incoming dan outgoing links.
+                    </p>
+                </div>
+
+                <!-- Active Detail State (Dynamically Populated by JavaScript) -->
+                <div id="inspector-active" style="display: none;">
+                    <div class="mb-3">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-600 text-white mb-1.5" id="inspect-node-id">#ID</span>
+                        <h4 class="text-sm font-bold text-slate-900 mb-1" id="inspect-node-title">Judul Halaman</h4>
+                        <a href="#" target="_blank" rel="noopener noreferrer" class="text-xs font-mono text-blue-600 hover:text-blue-700 truncate block mb-2 no-underline" id="inspect-node-url">
+                            https://... <i class="bi bi-box-arrow-up-right text-[10px]"></i>
+                        </a>
+                        <div class="flex flex-wrap gap-1.5">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200" id="inspect-node-domain">Domain</span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200" id="inspect-node-status">HTTP 200</span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600" id="inspect-node-depth">Depth: 0</span>
+                        </div>
+                    </div>
+
+                    <!-- PageRank Synchronized Metric Card -->
+                    <div class="p-3 bg-gradient-to-r from-blue-50 to-indigo-50/60 rounded-xl border border-blue-200/80 mb-3 shadow-xs">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                                <i class="bi bi-award-fill text-amber-500"></i> Hasil PageRank
+                            </span>
+                            <span id="inspect-pagerank-rank" class="px-2 py-0.5 rounded-full font-bold text-xs bg-amber-100 text-amber-800 border border-amber-300">
+                                Peringkat #1
+                            </span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span class="text-xs text-slate-600">Skor PageRank:</span>
+                            <span id="inspect-pagerank-score" class="text-sm font-extrabold font-mono text-blue-700">0.00000000</span>
+                        </div>
+                    </div>
+
+                    <!-- Mini Degree Stats -->
+                    <div class="grid grid-cols-2 gap-2 mb-3">
+                        <div class="p-2 border border-slate-200 rounded-xl text-center bg-slate-50">
+                            <span class="block text-[11px] text-slate-400">Incoming Links</span>
+                            <span class="text-sm font-extrabold text-blue-600" id="inspect-in-degree">0</span>
+                        </div>
+                        <div class="p-2 border border-slate-200 rounded-xl text-center bg-slate-50">
+                            <span class="block text-[11px] text-slate-400">Outgoing Links</span>
+                            <span class="text-sm font-extrabold text-purple-600" id="inspect-out-degree">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Incoming Links List -->
+                    <div class="mb-3">
+                        <h5 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                            <i class="bi bi-arrow-down-left text-blue-600 me-1"></i> Incoming Links (Tautan Masuk):
+                        </h5>
+                        <div class="link-list-scroll border border-slate-200 rounded-lg p-2.5 bg-slate-50 text-xs" id="inspect-incoming-list">
+                            <div class="text-slate-400">Tidak ada tautan masuk.</div>
+                        </div>
+                    </div>
+
+                    <!-- Outgoing Links List -->
+                    <div class="mb-3">
+                        <h5 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                            <i class="bi bi-arrow-up-right text-purple-600 me-1"></i> Outgoing Links (Tautan Keluar):
+                        </h5>
+                        <div class="link-list-scroll border border-slate-200 rounded-lg p-2.5 bg-slate-50 text-xs" id="inspect-outgoing-list">
+                            <div class="text-slate-400">Tidak ada tautan keluar.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Legenda Graf -->
+                <div class="pt-3 border-t border-slate-100">
+                    <h5 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                        Legenda Visualisasi (Selaras PageRank):
+                    </h5>
+                    <ul class="space-y-1.5 text-xs text-slate-600 p-0 m-0 list-none">
+                        <li class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-amber-500 border border-amber-600 shrink-0"></span>
+                            <span><strong>Kuning Emas:</strong> Peringkat #1 PageRank (Otoritas Tertinggi)</span>
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-slate-500 border border-slate-600 shrink-0"></span>
+                            <span><strong>Perak & Perunggu:</strong> Peringkat #2 & #3 PageRank</span>
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-blue-600 border border-blue-700 shrink-0"></span>
+                            <span><strong>Biru Tua:</strong> 10 Besar (Top PageRank)</span>
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-blue-400 border border-blue-500 shrink-0"></span>
+                            <span><strong>Biru Muda:</strong> Halaman Terhubung Standar</span>
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-slate-400 border border-slate-500 shrink-0"></span>
+                            <span><strong>Abu-abu:</strong> Node Terisolasi (Degree = 0)</span>
+                        </li>
+                        <li class="flex items-center gap-2 pt-1 border-t border-slate-100 text-[11px] text-slate-500">
+                            <i class="bi bi-arrows-angle-expand text-blue-600"></i>
+                            <span><strong>Ukuran Simpul:</strong> Proporsional dengan nilai PageRank (makin besar = makin tinggi PageRank).</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if vis_data and vis_data.total_nodes > 0 %}
+<!-- Graph JSON Data Containers (Pure JSON script tags so editor JavaScript linters see zero syntax errors) -->
+<script id="graph-nodes-data" type="application/json">
+{{ vis_data.nodes | tojson | safe }}
+</script>
+<script id="graph-edges-data" type="application/json">
+{{ vis_data.edges | tojson | safe }}
+</script>
+<script id="graph-links-detail-data" type="application/json">
+{{ vis_data.links_detail_map | tojson | safe }}
+</script>
+
+<!-- Vis.js Standalone Script -->
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const nodesElement = document.getElementById('graph-nodes-data');
+    const edgesElement = document.getElementById('graph-edges-data');
+    const linksElement = document.getElementById('graph-links-detail-data');
+
+    const rawNodes = nodesElement ? JSON.parse(nodesElement.textContent || '[]') : [];
+    const rawEdges = edgesElement ? JSON.parse(edgesElement.textContent || '[]') : [];
+    const linksDetailMap = linksElement ? JSON.parse(linksElement.textContent || '{}') : {};
+
+    const container = document.getElementById('visjs-network-canvas');
+    if (!container) return;
+
+    const nodes = new vis.DataSet(rawNodes);
+    const edges = new vis.DataSet(rawEdges);
+
+    const data = { nodes: nodes, edges: edges };
+
+    const options = {
+        nodes: {
+            borderWidth: 2,
+            shadow: true,
+            scaling: { min: 10, max: 35 }
+        },
+        edges: {
+            smooth: { type: 'continuous' },
+            arrows: { to: { enabled: true, scaleFactor: 0.8 } }
+        },
+        physics: {
+            solver: 'forceAtlas2Based',
+            forceAtlas2Based: {
+                gravitationalConstant: -50,
+                centralGravity: 0.01,
+                springLength: 100,
+                springConstant: 0.08,
+                damping: 0.4
+            },
+            stabilization: { iterations: 150 }
+        },
+        interaction: {
+            hover: true,
+            tooltipDelay: 150,
+            navigationButtons: false,
+            keyboard: false
+        }
+    };
+
+    const network = new vis.Network(container, data, options);
+
+    // Zoom Controls
+    document.getElementById('btn-fit-graph')?.addEventListener('click', function () {
+        network.fit({ animation: { duration: 500 } });
+    });
+    document.getElementById('btn-zoom-in')?.addEventListener('click', function () {
+        const scale = network.getScale();
+        network.moveTo({ scale: scale * 1.3, animation: { duration: 300 } });
+    });
+    document.getElementById('btn-zoom-out')?.addEventListener('click', function () {
+        const scale = network.getScale();
+        network.moveTo({ scale: scale / 1.3, animation: { duration: 300 } });
+    });
+
+    // Node Search
+    const searchInput = document.getElementById('input-search-node');
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            const query = this.value.trim().toLowerCase();
+            if (!query) return;
+
+            const matchingNode = rawNodes.find(n => 
+                String(n.id) === query || 
+                (n.url && n.url.toLowerCase().includes(query)) ||
+                (n.title && n.title.toLowerCase().includes(query))
+            );
+
+            if (matchingNode) {
+                network.selectNodes([matchingNode.id]);
+                network.focus(matchingNode.id, {
+                    scale: 1.2,
+                    animation: { duration: 500 }
+                });
+                displayNodeDetails(matchingNode.id);
+            }
+        });
+    }
+
+    // Node Click Event
+    network.on('click', function (params) {
+        if (params.nodes.length > 0) {
+            const nodeId = params.nodes[0];
+            displayNodeDetails(nodeId);
+        } else {
+            document.getElementById('inspector-placeholder').style.display = 'block';
+            document.getElementById('inspector-active').style.display = 'none';
+        }
+    });
+
+    function displayNodeDetails(nodeId) {
+        const nodeData = rawNodes.find(n => n.id === nodeId);
+        if (!nodeData) return;
+
+        document.getElementById('inspector-placeholder').style.display = 'none';
+        document.getElementById('inspector-active').style.display = 'block';
+
+        document.getElementById('inspect-node-id').textContent = '#' + nodeData.id;
+        document.getElementById('inspect-node-title').textContent = nodeData.full_title || '(Tanpa Judul)';
+        
+        const urlElem = document.getElementById('inspect-node-url');
+        urlElem.href = nodeData.full_url || '#';
+        urlElem.innerHTML = (nodeData.full_url || '-') + ' <i class="bi bi-box-arrow-up-right text-[10px]"></i>';
+        
+        document.getElementById('inspect-node-domain').textContent = nodeData.domain || '-';
+        document.getElementById('inspect-node-status').textContent = 'HTTP ' + (nodeData.status_code || 200);
+        document.getElementById('inspect-node-depth').textContent = 'Depth: ' + (nodeData.depth || 0);
+
+        // PageRank Synchronized Data
+        const prRank = nodeData.ranking_position || '-';
+        const prScore = typeof nodeData.pagerank_score === 'number' ? nodeData.pagerank_score.toFixed(8) : (nodeData.pagerank_score || '-');
+        
+        const rankBadge = document.getElementById('inspect-pagerank-rank');
+        if (rankBadge) {
+            rankBadge.textContent = 'Peringkat #' + prRank;
+            if (prRank === 1) {
+                rankBadge.className = 'px-2 py-0.5 rounded-full font-bold text-xs bg-amber-400 text-amber-950 border border-amber-500 shadow-xs';
+            } else if (prRank === 2) {
+                rankBadge.className = 'px-2 py-0.5 rounded-full font-bold text-xs bg-slate-200 text-slate-800 border border-slate-300';
+            } else if (prRank === 3) {
+                rankBadge.className = 'px-2 py-0.5 rounded-full font-bold text-xs bg-amber-100 text-amber-800 border border-amber-200';
+            } else if (prRank <= 10) {
+                rankBadge.className = 'px-2 py-0.5 rounded-full font-bold text-xs bg-blue-100 text-blue-800 border border-blue-200';
+            } else {
+                rankBadge.className = 'px-2 py-0.5 rounded-full font-semibold text-xs bg-slate-100 text-slate-600 border border-slate-200';
+            }
+        }
+
+        const scoreElem = document.getElementById('inspect-pagerank-score');
+        if (scoreElem) {
+            scoreElem.textContent = prScore;
+        }
+
+        document.getElementById('inspect-in-degree').textContent = nodeData.in_degree || 0;
+        document.getElementById('inspect-out-degree').textContent = nodeData.out_degree || 0;
+
+        // Render Incoming Links
+        const incomingContainer = document.getElementById('inspect-incoming-list');
+        const details = linksDetailMap[String(nodeId)] || { incoming: [], outgoing: [] };
+
+        if (details.incoming && details.incoming.length > 0) {
+            let html = '<ul class="p-0 m-0 space-y-1.5 list-none">';
+            details.incoming.forEach(link => {
+                html += `<li class="p-1.5 rounded bg-white border border-slate-200">
+                    <span class="font-bold text-blue-600">#${link.source_id}</span>
+                    <span class="text-slate-700 truncate block text-[11px] font-mono">${escapeHtml(link.source_url)}</span>
+                </li>`;
+            });
+            html += '</ul>';
+            incomingContainer.innerHTML = html;
+        } else {
+            incomingContainer.innerHTML = '<div class="text-slate-400">Tidak ada tautan masuk.</div>';
+        }
+
+        // Render Outgoing Links
+        const outgoingContainer = document.getElementById('inspect-outgoing-list');
+        if (details.outgoing && details.outgoing.length > 0) {
+            let html = '<ul class="p-0 m-0 space-y-1.5 list-none">';
+            details.outgoing.forEach(link => {
+                const targetText = link.target_id ? `<span class="font-bold text-purple-600">#${link.target_id}</span>` : '<span class="text-slate-400">(Eksternal)</span>';
+                html += `<li class="p-1.5 rounded bg-white border border-slate-200">
+                    ${targetText}
+                    <span class="text-slate-700 truncate block text-[11px] font-mono">${escapeHtml(link.target_url)}</span>
+                </li>`;
+            });
+            html += '</ul>';
+            outgoingContainer.innerHTML = html;
+        } else {
+            outgoingContainer.innerHTML = '<div class="text-slate-400">Tidak ada tautan keluar.</div>';
+        }
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+        return text.replace(/[&<>"']/g, function (m) { return map[m]; });
+    }
+});
+</script>
+{% endif %}
+{% endblock %}

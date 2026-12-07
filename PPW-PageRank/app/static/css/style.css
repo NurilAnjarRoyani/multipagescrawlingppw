@@ -1,0 +1,430 @@
+/* ==========================================================================
+   PPW-PageRank - Modern Tailwind UI Stylesheet
+   Integrated with Tailwind CSS 3.x
+   ========================================================================== */
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --sidebar-w: 16rem;
+  /* 256px */
+  --sidebar-collapsed-w: 5rem;
+  /* 80px */
+  --primary-pink: #ec4899;
+  --primary-pink-dark: #db2777;
+  --primary-blue: #2563eb;
+  --primary-blue-dark: #1d4ed8;
+  --gradient-pink-blue: linear-gradient(135deg, #ec4899 0%, #2563eb 100%);
+  --gradient-pink-blue-hover: linear-gradient(135deg, #db2777 0%, #1d4ed8 100%);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
+/* ==========================================================================
+   Desktop Sidebar Collapse States
+   ========================================================================== */
+@media (min-width: 768px) {
+  body.sidebar-collapsed #sidebar {
+    width: var(--sidebar-collapsed-w) !important;
+  }
+
+  body.sidebar-collapsed #sidebar .sidebar-brand-text,
+  body.sidebar-collapsed #sidebar .menu-category,
+  body.sidebar-collapsed #sidebar .nav-text,
+  body.sidebar-collapsed #sidebar .sidebar-footer {
+    display: none !important;
+  }
+
+  body.sidebar-collapsed #sidebar .nav-link {
+    justify-content: center !important;
+    padding-left: 0.5rem !important;
+    padding-right: 0.5rem !important;
+  }
+
+  body.sidebar-collapsed #main-wrapper {
+    padding-left: var(--sidebar-collapsed-w) !important;
+  }
+}
+
+/* Mobile Sidebar Drawer */
+@media (max-width: 767px) {
+  body.sidebar-open #sidebar {
+    transform: translateX(0);
+  }
+
+  body.sidebar-open #sidebar-backdrop {
+    display: block !important;
+  }
+}
+
+/* ==========================================================================
+   Component Utilities Styled with Tailwind Conventions
+   ========================================================================== */
+
+/* Modern Card Component */
+.card-custom {
+  background-color: #ffffff;
+  border-radius: 0.75rem;
+  /* rounded-xl */
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  /* border-slate-200 */
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.card-custom:hover {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+}
+
+.card-header-custom {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #f1f5f9;
+  /* border-slate-100 */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-header-title {
+  font-size: 0.925rem;
+  font-weight: 700;
+  color: #1e293b;
+  /* slate-800 */
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card-body-custom {
+  padding: 1.25rem;
+}
+
+/* Modern Stat Card Component */
+.stat-card {
+  background-color: #ffffff;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  padding: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 12px -2px rgba(0, 0, 0, 0.06);
+}
+
+.stat-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  /* slate-500 */
+  margin-bottom: 0.25rem;
+}
+
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #0f172a;
+  /* slate-900 */
+  letter-spacing: -0.02em;
+}
+
+.stat-desc {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  /* slate-400 */
+  margin-top: 0.25rem;
+}
+
+.stat-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 0.625rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.stat-icon.pink {
+  background-color: #fdf2f8;
+  color: #ec4899;
+}
+
+.stat-icon.blue {
+  background-color: #eff6ff;
+  color: #2563eb;
+}
+
+.stat-icon.rose {
+  background-color: #fff1f2;
+  color: #f43f5e;
+}
+
+.stat-icon.cyan {
+  background-color: #ecfeff;
+  color: #06b6d4;
+}
+
+.stat-icon.purple {
+  background-color: #f5f3ff;
+  color: #8b5cf6;
+}
+
+.stat-icon.amber {
+  background-color: #fffbeb;
+  color: #f59e0b;
+}
+
+.stat-icon.green {
+  background-color: #ecfdf5;
+  color: #10b981;
+}
+
+.stat-icon.red {
+  background-color: #fef2f2;
+  color: #ef4444;
+}
+
+/* Status Badges */
+.badge-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.badge-status.success {
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.badge-status.pending {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.badge-status.failed {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.badge-status.running {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+/* Table Enhancements */
+.table-custom {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table-custom th {
+  background-color: #f8fafc;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.table-custom td {
+  padding: 0.875rem 1rem;
+  font-size: 0.85rem;
+  color: #334155;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.table-custom tr:hover td {
+  background-color: #f8fafc;
+}
+
+/* Empty State Component */
+.empty-state {
+  padding: 3rem 1.5rem;
+  text-align: center;
+}
+
+.empty-state-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 1rem auto;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background-color: #f1f5f9;
+  color: #64748b;
+}
+
+.empty-state-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 0.5rem;
+}
+
+.empty-state-text {
+  font-size: 0.85rem;
+  color: #64748b;
+  max-width: 480px;
+  margin: 0 auto 1.5rem auto;
+  line-height: 1.5;
+}
+
+/* Form Controls with Tailwind Style */
+.form-control,
+.form-select {
+  border-radius: 0.5rem !important;
+  border-color: #cbd5e1 !important;
+  font-size: 0.875rem !important;
+  padding: 0.5rem 0.75rem !important;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out !important;
+}
+
+.form-control:focus,
+.form-select:focus,
+input:focus,
+select:focus {
+  border-color: #ec4899 !important;
+  box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.16) !important;
+  outline: none !important;
+}
+
+/* Action Buttons */
+.btn-primary {
+  background: linear-gradient(135deg, #ec4899 0%, #2563eb 100%) !important;
+  border: none !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 10px -2px rgba(236, 72, 153, 0.35) !important;
+  transition: all 0.2s ease !important;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(135deg, #db2777 0%, #1d4ed8 100%) !important;
+  border: none !important;
+  box-shadow: 0 6px 18px -2px rgba(236, 72, 153, 0.45) !important;
+  transform: translateY(-1px);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #f472b6;
+}
+
+/* ==========================================================================
+   Lenis Smooth Scrolling & GSAP Animations
+   ========================================================================== */
+
+html.lenis, html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+.lenis.lenis-scrolling iframe {
+  pointer-events: none;
+}
+
+/* GSAP Word-by-Word Reveal Typography */
+.word-wrapper {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  margin-right: 0.25em;
+  padding-bottom: 0.08em;
+}
+
+.word-span {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+/* Card Entrance & Hover Micro-Interactions */
+.transition-card-hover,
+.stat-card,
+.card-custom,
+main .bg-white.rounded-xl {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.25s ease !important;
+  will-change: transform, box-shadow;
+}
+
+.transition-card-hover:hover,
+.stat-card:hover,
+.card-custom:hover,
+main .bg-white.rounded-xl:hover {
+  transform: translateY(-4px) !important;
+  box-shadow: 0 14px 28px -8px rgba(236, 72, 153, 0.12), 0 4px 12px -2px rgba(37, 99, 235, 0.08) !important;
+  border-color: rgba(236, 72, 153, 0.4) !important;
+}
+
+/* Stat card icon subtle scale on card hover */
+.stat-card:hover .stat-icon,
+main .bg-white.rounded-xl:hover .w-11.h-11,
+main .bg-white.rounded-xl:hover .w-10.h-10 {
+  transform: scale(1.08) rotate(1.5deg);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}

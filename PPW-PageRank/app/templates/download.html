@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+
+{% block title %}Unduh Hasil Data & Analisis{% endblock %}
+{% block page_title %}Download Results{% endblock %}
+{% block page_subtitle %}Ekspor Seluruh Dataset Hasil Web Crawling, Graf, dan Perankingan PageRank ke CSV{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Toolbar Sesi Crawling -->
+    <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-2 max-w-md w-full">
+                <span class="text-xs font-bold text-slate-500 whitespace-nowrap">
+                    <i class="bi bi-clock-history"></i> Pilih Sesi:
+                </span>
+                <form method="GET" action="{{ url_for('pages.download') }}" class="flex-1 m-0">
+                    <select name="session_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="this.form.submit()">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>
+                                    Sesi #{{ s.id }} - {{ s.start_url[:42] }} ({{ s.total_crawled }} Halaman)
+                                </option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="">-- Belum ada sesi tersedia --</option>
+                        {% endif %}
+                    </select>
+                </form>
+            </div>
+            <div>
+                {% if selected_session %}
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        Sesi Aktif: #{{ selected_session.id }}
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Grid Opsi Unduhan CSV (6 Cards) -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- 1. Data Crawling (Pages) -->
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="w-10 h-10 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                        <i class="bi bi-file-earmark-spreadsheet"></i>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        Dataset Crawling
+                    </span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">Data Halaman Website</h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Format CSV berisi daftar URL, domain, judul, HTTP status code, depth, dan status penelusuran.
+                </p>
+            </div>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold
+                    {% if counts.pages > 0 %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-500{% endif %}">
+                    {{ counts.pages }} Baris Data
+                </span>
+                <a href="{{ url_for('pages.export_pages_csv', session_id=selected_session.id if selected_session else None) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100 border border-pink-200 transition-colors no-underline {% if counts.pages == 0 %}opacity-50 pointer-events-none{% endif %}">
+                    <i class="bi bi-download"></i> Unduh CSV
+                </a>
+            </div>
+        </div>
+
+        <!-- 2. Data Hyperlink (Links) -->
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                        <i class="bi bi-diagram-2"></i>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        Edge Hyperlink
+                    </span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">Data Relasi Hyperlink</h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Format CSV berisi pasangan source_page_id, target_url, target_page_id, dan anchor text.
+                </p>
+            </div>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold
+                    {% if counts.links > 0 %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-500{% endif %}">
+                    {{ counts.links }} Baris Data
+                </span>
+                <a href="{{ url_for('pages.export_links_csv', session_id=selected_session.id if selected_session else None) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors no-underline {% if counts.links == 0 %}opacity-50 pointer-events-none{% endif %}">
+                    <i class="bi bi-download"></i> Unduh CSV
+                </a>
+            </div>
+        </div>
+
+        <!-- 3. Matriks Ketetanggaan -->
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="w-10 h-10 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                        <i class="bi bi-grid-3x3"></i>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        Adjacency Matrix
+                    </span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">Matriks Ketetanggaan</h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Format CSV matriks N x N yang merepresentasikan koneksi graf berarah (0 dan 1).
+                </p>
+            </div>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold
+                    {% if counts.pages > 0 %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-500{% endif %}">
+                    {{ counts.pages }} &times; {{ counts.pages }} Matriks
+                </span>
+                <a href="{{ url_for('graph.export_adjacency_matrix', session_id=selected_session.id if selected_session else None) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100 border border-pink-200 transition-colors no-underline {% if counts.pages == 0 %}opacity-50 pointer-events-none{% endif %}">
+                    <i class="bi bi-download"></i> Unduh CSV
+                </a>
+            </div>
+        </div>
+
+        <!-- 4. Hasil Lengkap PageRank -->
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                        <i class="bi bi-award"></i>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        PageRank Score
+                    </span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">Hasil Lengkap PageRank</h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Format CSV peringkat seluruh halaman berdasarkan nilai skor PageRank hasil power iteration.
+                </p>
+            </div>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold
+                    {% if counts.pagerank > 0 %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-500{% endif %}">
+                    {{ counts.pagerank }} Baris Data
+                </span>
+                <a href="{{ url_for('pages.export_pagerank_csv', session_id=selected_session.id if selected_session else None) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors no-underline {% if counts.pagerank == 0 %}opacity-50 pointer-events-none{% endif %}">
+                    <i class="bi bi-download"></i> Unduh CSV
+                </a>
+            </div>
+        </div>
+
+        <!-- 5. Top 10 Ranking PageRank -->
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="w-10 h-10 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                        <i class="bi bi-trophy"></i>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        Top Leaderboard
+                    </span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">Top 10 Ranking PageRank</h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Format CSV khusus 10 halaman website dengan nilai otoritas PageRank tertinggi.
+                </p>
+            </div>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold
+                    {% if counts.pagerank > 0 %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-500{% endif %}">
+                    {% if counts.pagerank > 10 %}10 Baris Data{% else %}{{ counts.pagerank }} Baris Data{% endif %}
+                </span>
+                <a href="{{ url_for('pages.export_top10_csv', session_id=selected_session.id if selected_session else None) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100 border border-pink-200 transition-colors no-underline {% if counts.pagerank == 0 %}opacity-50 pointer-events-none{% endif %}">
+                    <i class="bi bi-download"></i> Unduh CSV
+                </a>
+            </div>
+        </div>
+
+        <!-- 6. Riwayat Sesi Crawling -->
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                        <i class="bi bi-clock-history"></i>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        Crawl Session
+                    </span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">Status Sesi Crawling</h3>
+                <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                    Informasi detail sesi crawling aktif, target URL seed, dan jumlah halaman yang berhasil dijelajahi.
+                </p>
+            </div>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                    {{ sessions|length }} Sesi Tercatat
+                </span>
+                <a href="{{ url_for('crawling.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition-colors no-underline">
+                    <i class="bi bi-box-arrow-up-right"></i> Buka Crawling
+                </a>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

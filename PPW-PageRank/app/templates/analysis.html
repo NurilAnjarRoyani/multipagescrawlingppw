@@ -1,0 +1,740 @@
+{% extends "base.html" %}
+
+{% block title %}Analisis Properti Graf & Metrik Jaringan{% endblock %}
+{% block page_title %}Graph Analysis{% endblock %}
+{% block page_subtitle %}Analisis Topologi Graf Berarah: Distribusi Derajat, SCC, Densitas, dan Koefisien Clustering{% endblock %}
+
+{% block extra_css %}
+<style>
+    .chart-container-wrapper {
+        position: relative;
+        height: 320px;
+        width: 100%;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Toolbar Sesi & Aksi Terkait -->
+    <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <!-- Dropdown Pemilihan Sesi -->
+            <div class="flex items-center gap-2 max-w-md w-full">
+                <span class="text-xs font-bold text-slate-500 whitespace-nowrap">
+                    <i class="bi bi-clock-history"></i> Pilih Sesi:
+                </span>
+                <form method="GET" action="{{ url_for('analysis.index') }}" class="flex-1 m-0">
+                    <select name="session_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="this.form.submit()">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>
+                                    Sesi #{{ s.id }} - {{ s.start_url[:42] }} ({{ s.total_crawled }} Halaman)
+                                </option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="">-- Belum ada sesi tersedia --</option>
+                        {% endif %}
+                    </select>
+                </form>
+            </div>
+
+            <!-- Navigasi Pintas ke Graf & Matriks -->
+            <div class="flex items-center gap-2 flex-wrap">
+                {% if selected_session %}
+                    <a href="{{ url_for('graph.index', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors no-underline">
+                        <i class="bi bi-diagram-3"></i> Visualisasi Graf
+                    </a>
+                    <a href="{{ url_for('graph.adjacency_matrix', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition-colors no-underline">
+                        <i class="bi bi-grid-3x3"></i> Adjacency Matrix
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if not selected_session or not analysis_data or analysis_data.total_nodes == 0 %}
+        <!-- Tampilan Kosong (Empty State) -->
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs py-16 text-center">
+            <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-pink-50 text-pink-600 flex items-center justify-center text-xl">
+                <i class="bi bi-pie-chart"></i>
+            </div>
+            <h3 class="text-sm font-bold text-slate-800 mb-1">Data Analisis Topologi Belum Tersedia</h3>
+            <p class="text-xs text-slate-500 max-w-md mx-auto mb-4">
+                {% if not selected_session %}
+                    Belum ada sesi web crawling yang dipilih. Silakan jalankan proses crawling terlebih dahulu pada menu <strong>Web Crawling</strong>.
+                {% else %}
+                    Sesi <strong>#{{ selected_session.id }}</strong> belum memiliki halaman berstatus sukses untuk dianalisis properti jaringannya.
+                {% endif %}
+            </p>
+            <div>
+                <a href="{{ url_for('crawling.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-pink-500 to-blue-600 hover:from-pink-600 hover:to-blue-700 shadow-sm shadow-pink-500/20 transition-all no-underline">
+                    <i class="bi bi-play-circle"></i> Mulai Web Crawling
+                </a>
+            </div>
+        </div>
+    {% else %}
+
+        <!-- 2. Ringkasan Kartu Metrik Utama (4 Grid Cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Node & Edge Card -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Node & Edge Berarah</span>
+                    <div class="flex items-baseline gap-2">
+                        <span class="text-2xl font-extrabold text-pink-600 leading-tight">{{ analysis_data.total_nodes }}</span>
+                        <span class="text-xs text-slate-400">Node</span>
+                        <span class="text-xl font-extrabold text-slate-700 leading-tight">{{ analysis_data.total_edges }}</span>
+                        <span class="text-xs text-slate-400">Edge</span>
+                    </div>
+                    <span class="block text-[11px] text-slate-400 mt-1">
+                        {% if analysis_data.isolated_nodes > 0 %}
+                            <i class="bi bi-exclamation-circle text-amber-500 me-0.5"></i>{{ analysis_data.isolated_nodes }} node terisolasi
+                        {% else %}
+                            <i class="bi bi-check-circle text-emerald-500 me-0.5"></i>Seluruh node memiliki relasi
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-diagram-3"></i>
+                </div>
+            </div>
+
+            <!-- Rata-Rata Derajat (Avg Degrees) -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Rata-rata Derajat</span>
+                    <div class="flex items-baseline gap-2">
+                        <span class="text-2xl font-extrabold text-blue-600 leading-tight">{{ analysis_data.avg_total_degree }}</span>
+                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">Total</span>
+                    </div>
+                    <span class="block text-[11px] text-slate-500 mt-1">
+                        In: <strong>{{ analysis_data.avg_in_degree }}</strong> &bull; Out: <strong>{{ analysis_data.avg_out_degree }}</strong>
+                    </span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-arrow-left-right"></i>
+                </div>
+            </div>
+
+            <!-- Network Density -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Network Density</span>
+                    <div class="flex items-baseline gap-1.5">
+                        <span class="text-2xl font-extrabold text-pink-600 leading-tight">{{ analysis_data.density_percent }}%</span>
+                        <span class="text-xs text-slate-400">({{ analysis_data.density }})</span>
+                    </div>
+                    <span class="block text-[11px] text-slate-400 mt-1 truncate max-w-[180px]" title="{{ analysis_data.density_note }}">
+                        Kerapatan relasi aktual vs potensial
+                    </span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-grid-3x3"></i>
+                </div>
+            </div>
+
+            <!-- Average Clustering Coefficient -->
+            <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+                <div>
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Avg Clustering Coeff.</span>
+                    <span class="text-2xl font-extrabold text-blue-600 leading-tight">{{ analysis_data.avg_clustering }}</span>
+                    <span class="block text-[11px] text-slate-400 mt-1">
+                        Probabilitas triad/pengelompokan
+                    </span>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                    <i class="bi bi-bezier2"></i>
+                </div>
+            </div>
+            </div>
+        </div>
+
+        <!-- 3. Bagian Visualisasi Distribusi Derajat (Tabs & Chart.js) -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div class="xl:col-span-8 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+                <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-bar-chart-line text-blue-600"></i> Distribusi Derajat Simpul (Degree Distribution)
+                    </h2>
+                    <!-- Tab Pills Switcher -->
+                    <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs" role="tablist">
+                        <button type="button" class="px-3 py-1 font-semibold rounded-md transition-colors bg-white text-blue-600 shadow-xs" id="tab-in-degree" onclick="switchDegreeChart('in')">
+                            In-Degree
+                        </button>
+                        <button type="button" class="px-3 py-1 font-semibold rounded-md transition-colors text-slate-600 hover:text-slate-900" id="tab-out-degree" onclick="switchDegreeChart('out')">
+                            Out-Degree
+                        </button>
+                        <button type="button" class="px-3 py-1 font-semibold rounded-md transition-colors text-slate-600 hover:text-slate-900" id="tab-total-degree" onclick="switchDegreeChart('total')">
+                            Total Degree
+                        </button>
+                    </div>
+                </div>
+                <div class="p-5 flex-1 flex flex-col justify-between">
+                    <div class="chart-container-wrapper">
+                        <canvas id="degreeDistributionChart"></canvas>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
+                        <div id="chart-stat-info">
+                            <i class="bi bi-info-circle text-blue-600 me-1"></i>
+                            <span id="chart-explanation">Menampilkan frekuensi jumlah halaman berdasarkan derajat tautan masuk (In-Degree).</span>
+                        </div>
+                        <div class="font-semibold text-slate-700" id="chart-summary-badge">
+                            Formula: In-Degree = &sum; Tautan Masuk
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Komponen Keterhubungan Kuat & Lintasan Terpendek (SCC) (4 cols) -->
+            <div class="xl:col-span-4 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-bounding-box text-emerald-600"></i> Keterhubungan & Lintasan
+                    </h2>
+                </div>
+                <div class="p-5 flex-1 flex flex-col justify-between">
+                    <div>
+                        <!-- Status Strongly Connected -->
+                        <div class="mb-4 p-3 rounded-xl border text-xs {% if analysis_data.scc.is_strongly_connected %}bg-emerald-50 text-emerald-800 border-emerald-200{% else %}bg-amber-50 text-amber-800 border-amber-200{% endif %}">
+                            <div class="flex items-center gap-2 font-bold mb-1">
+                                {% if analysis_data.scc.is_strongly_connected %}
+                                    <i class="bi bi-check-circle-fill text-emerald-600"></i> Graf Strongly Connected
+                                {% else %}
+                                    <i class="bi bi-diagram-2 text-amber-600"></i> Tidak Sepenuhnya Strongly Connected
+                                {% endif %}
+                            </div>
+                            <p class="m-0 leading-relaxed text-[11px] opacity-90">
+                                {% if analysis_data.scc.is_strongly_connected %}
+                                    Setiap pasangan simpul memiliki lintasan berarah bolak-balik.
+                                {% else %}
+                                    Graf terbagi menjadi beberapa komponen berarah (karakteristik khas graf web).
+                                {% endif %}
+                            </p>
+                        </div>
+
+                        <!-- Detail SCC -->
+                        <div class="divide-y divide-slate-100 text-xs">
+                            <div class="py-2.5 flex justify-between items-center">
+                                <span class="text-slate-500"><i class="bi bi-collection me-1"></i>Jumlah SCC</span>
+                                <span class="font-bold text-slate-800">{{ analysis_data.scc.num_scc }} Komponen</span>
+                            </div>
+                            <div class="py-2.5 flex justify-between items-center">
+                                <span class="text-slate-500"><i class="bi bi-pie-chart me-1"></i>Largest SCC</span>
+                                <span class="font-bold text-blue-600">
+                                    {{ analysis_data.scc.largest_scc_size }} Node ({{ analysis_data.scc.largest_scc_pct }}%)
+                                </span>
+                            </div>
+                            <div class="py-2.5 flex justify-between items-center">
+                                <span class="text-slate-500"><i class="bi bi-signpost-split me-1"></i>Avg Shortest Path</span>
+                                <span class="font-bold text-slate-900 font-mono">
+                                    {% if analysis_data.scc.avg_shortest_path is not none %}
+                                        {{ analysis_data.scc.avg_shortest_path }}
+                                    {% else %}
+                                        <span class="text-slate-400">N/A (Size &le; 1)</span>
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Catatan Metodologis -->
+                    <div class="mt-4 p-2.5 bg-slate-50 rounded-lg border border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+                        <strong>Catatan:</strong> {{ analysis_data.scc.note }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Koefisien Clustering Top 10 Halaman -->
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-diagram-2 text-amber-500"></i> Top 10 Halaman dengan Koefisien Clustering Tertinggi
+                    </h2>
+                    <span class="text-xs text-slate-500">
+                        Simpul dengan probabilitas keterhubungan antartetangga tertinggi (segitiga/triad hyperlink).
+                    </span>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                    Rata-Rata Global: {{ analysis_data.avg_clustering }}
+                </span>
+            </div>
+            <div class="p-0">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider">
+                            <tr>
+                                <th class="py-3 px-4 w-16 text-center">Rank</th>
+                                <th class="py-3 px-4 w-24 text-center">Page ID</th>
+                                <th class="py-3 px-4">Judul & URL Halaman</th>
+                                <th class="py-3 px-4 w-40">Domain</th>
+                                <th class="py-3 px-4 w-36 text-center">Clustering Coeff.</th>
+                                <th class="py-3 px-4 w-20 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                            {% if analysis_data.top_clustering and analysis_data.top_clustering|length > 0 %}
+                                {% for node in analysis_data.top_clustering %}
+                                    <tr class="hover:bg-slate-50/60 transition-colors">
+                                        <td class="py-3 px-4 text-center font-bold text-slate-400">{{ loop.index }}</td>
+                                        <td class="py-3 px-4 text-center">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">#{{ node.page_id }}</span>
+                                        </td>
+                                        <td class="py-3 px-4">
+                                            <div class="font-bold text-slate-900 truncate max-w-md" title="{{ node.title }}">
+                                                {{ node.title }}
+                                            </div>
+                                            <div class="font-mono text-slate-400 text-[11px] truncate max-w-md" title="{{ node.url }}">
+                                                {{ node.url }}
+                                            </div>
+                                        </td>
+                                        <td class="py-3 px-4">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">{{ node.domain }}</span>
+                                        </td>
+                                        <td class="py-3 px-4 text-center font-mono font-bold {% if node.clustering > 0 %}text-blue-600{% else %}text-slate-400{% endif %}">
+                                            {{ node.clustering }}
+                                        </td>
+                                        <td class="py-3 px-4 text-center">
+                                            <a href="{{ node.url }}" target="_blank" rel="noopener noreferrer" class="p-1.5 text-slate-500 hover:text-blue-600 rounded-lg hover:bg-slate-100 transition-colors inline-flex" title="Buka tautan di tab baru">
+                                                <i class="bi bi-box-arrow-up-right"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="6" class="py-8 text-center text-slate-400">Tidak ada data clustering yang tersedia.</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Tabel Lengkap Analisis Per Halaman (Per-Node Metrics) -->
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                        <i class="bi bi-table text-blue-600"></i> Tabel Metrik Topologi Per Halaman
+                    </h2>
+                    <span class="text-xs text-slate-500">
+                        Daftar seluruh simpul halaman sukses dengan rincian derajat masuk, derajat keluar, total koneksi, dan clustering.
+                    </span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <!-- Input Filter Pencarian -->
+                    <div class="relative rounded-lg shadow-xs" style="max-width: 240px;">
+                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                            <i class="bi bi-search text-xs"></i>
+                        </div>
+                        <input type="text" id="tableFilterInput" class="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" placeholder="Cari URL / ID / Judul..." onkeyup="filterTable()">
+                    </div>
+                    <!-- Selector Jumlah Baris -->
+                    <select id="pageSizeSelect" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="changePageSize()">
+                        <option value="15">15 Baris</option>
+                        <option value="25" selected>25 Baris</option>
+                        <option value="50">50 Baris</option>
+                        <option value="100">100 Baris</option>
+                        <option value="all">Semua</option>
+                    </select>
+                </div>
+            </div>
+            <div class="p-0">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs" id="nodesTable">
+                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider">
+                            <tr>
+                                <th class="py-3 px-4 w-12 text-center">No</th>
+                                <th class="py-3 px-4 w-20 text-center cursor-pointer" onclick="sortTable(1)">
+                                    ID <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4">Judul & URL Halaman</th>
+                                <th class="py-3 px-4 w-36">Domain</th>
+                                <th class="py-3 px-4 w-24 text-center cursor-pointer" onclick="sortTable(4, true)">
+                                    In-Deg <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4 w-24 text-center cursor-pointer" onclick="sortTable(5, true)">
+                                    Out-Deg <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4 w-24 text-center cursor-pointer" onclick="sortTable(6, true)">
+                                    Total <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4 w-28 text-center cursor-pointer" onclick="sortTable(7, true)">
+                                    Clustering <i class="bi bi-arrow-down-up text-slate-400 text-[10px]"></i>
+                                </th>
+                                <th class="py-3 px-4 w-16 text-center">Link</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700" id="nodesTableBody">
+                            {% for row in analysis_data.node_table %}
+                                <tr class="node-row hover:bg-slate-50/60 transition-colors" data-id="{{ row.page_id }}" data-url="{{ row.url|lower }}" data-title="{{ row.title|lower }}" data-domain="{{ row.domain|lower }}">
+                                    <td class="py-3 px-4 text-center text-slate-400 font-medium row-index">{{ loop.index }}</td>
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">#{{ row.page_id }}</span>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <div class="font-bold text-slate-900 truncate max-w-xs md:max-w-md" title="{{ row.title }}">
+                                            {{ row.title }}
+                                        </div>
+                                        <div class="font-mono text-slate-400 text-[11px] truncate max-w-xs md:max-w-md" title="{{ row.url }}">
+                                            {{ row.url }}
+                                        </div>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">{{ row.domain }}</span>
+                                    </td>
+                                    <td class="py-3 px-4 text-center font-bold text-blue-600">{{ row.in_degree }}</td>
+                                    <td class="py-3 px-4 text-center font-bold text-cyan-600">{{ row.out_degree }}</td>
+                                    <td class="py-3 px-4 text-center font-bold text-slate-900">{{ row.total_degree }}</td>
+                                    <td class="py-3 px-4 text-center font-mono">{{ row.clustering }}</td>
+                                    <td class="py-3 px-4 text-center">
+                                        <a href="{{ row.url }}" target="_blank" rel="noopener noreferrer" class="p-1.5 text-slate-500 hover:text-blue-600 rounded-lg hover:bg-slate-100 transition-colors inline-flex" title="Kunjungi URL">
+                                            <i class="bi bi-box-arrow-up-right"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Footer Paginasi -->
+                <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500" id="tablePaginationContainer">
+                    <div id="tablePaginationInfo">
+                        Menampilkan <span id="infoStart" class="font-bold text-slate-700">1</span> - <span id="infoEnd" class="font-bold text-slate-700">25</span> dari <span id="infoTotal" class="font-bold text-slate-700">{{ analysis_data.node_table|length }}</span> halaman
+                    </div>
+                    <div class="flex items-center gap-1" id="paginationControls">
+                        <!-- Rendered dynamically by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    // -------------------------------------------------------------
+    // Data Distribusi Derajat dari Backend
+    // -------------------------------------------------------------
+    {% if analysis_data and analysis_data.distributions %}
+    <!-- Analysis Distributions JSON Data (Application/JSON script tag prevents editor JS linter errors) -->
+    <script id="analysis-dist-json" type="application/json">
+    {{ analysis_data.distributions | tojson | safe }}
+    </script>
+    <script>
+        const distRawEl = document.getElementById('analysis-dist-json');
+        const distRaw = distRawEl ? JSON.parse(distRawEl.textContent || '{}') : {};
+
+        const distData = {
+            in: {
+                labels: (distRaw.in_degree && distRaw.in_degree.labels) ? distRaw.in_degree.labels : [],
+                frequencies: (distRaw.in_degree && distRaw.in_degree.frequencies) ? distRaw.in_degree.frequencies : [],
+                percentages: (distRaw.in_degree && distRaw.in_degree.percentages) ? distRaw.in_degree.percentages : [],
+                label: "Frekuensi In-Degree (Tautan Masuk)",
+                color: "#2563eb",
+                bgColor: "rgba(37, 99, 235, 0.75)",
+                borderColor: "#1d4ed8",
+                explanation: "Menampilkan frekuensi jumlah halaman berdasarkan derajat tautan masuk (In-Degree).",
+                formula: "Formula: In-Degree = &sum; Tautan Masuk Menuju Halaman"
+            },
+            out: {
+                labels: (distRaw.out_degree && distRaw.out_degree.labels) ? distRaw.out_degree.labels : [],
+                frequencies: (distRaw.out_degree && distRaw.out_degree.frequencies) ? distRaw.out_degree.frequencies : [],
+                percentages: (distRaw.out_degree && distRaw.out_degree.percentages) ? distRaw.out_degree.percentages : [],
+                label: "Frekuensi Out-Degree (Tautan Keluar)",
+                color: "#06b6d4",
+                bgColor: "rgba(6, 182, 212, 0.75)",
+                borderColor: "#0891b2",
+                explanation: "Menampilkan frekuensi jumlah halaman berdasarkan derajat tautan keluar (Out-Degree).",
+                formula: "Formula: Out-Degree = &sum; Tautan Keluar Menuju Halaman Lain"
+            },
+            total: {
+                labels: (distRaw.total_degree && distRaw.total_degree.labels) ? distRaw.total_degree.labels : [],
+                frequencies: (distRaw.total_degree && distRaw.total_degree.frequencies) ? distRaw.total_degree.frequencies : [],
+                percentages: (distRaw.total_degree && distRaw.total_degree.percentages) ? distRaw.total_degree.percentages : [],
+                label: "Frekuensi Total Degree (In + Out)",
+                color: "#8b5cf6",
+                bgColor: "rgba(139, 92, 246, 0.75)",
+                borderColor: "#7c3aed",
+                explanation: "Menampilkan frekuensi jumlah halaman berdasarkan total derajat (In-Degree + Out-Degree).",
+                formula: "Formula: Total Degree = In-Degree + Out-Degree"
+            }
+        };
+
+        let degreeChart = null;
+
+        function initDegreeChart() {
+            const ctx = document.getElementById('degreeDistributionChart');
+            if (!ctx) return;
+
+            degreeChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: distData.in.labels,
+                    datasets: [{
+                        label: distData.in.label,
+                        data: distData.in.frequencies,
+                        backgroundColor: distData.in.bgColor,
+                        borderColor: distData.in.borderColor,
+                        borderWidth: 1,
+                        borderRadius: 6,
+                        maxBarThickness: 36
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                title: function(context) {
+                                    return 'Derajat: ' + context[0].label;
+                                },
+                                label: function(context) {
+                                    const index = context.dataIndex;
+                                    const freq = context.parsed.y;
+                                    const currentType = getCurrentDegreeType();
+                                    const pct = distData[currentType].percentages[index] || 0;
+                                    return ` ${freq} halaman (${pct}% dari total graf)`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Nilai Derajat (Degree Value)',
+                                font: { weight: 'bold' }
+                            },
+                            grid: { display: false }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Frekuensi Simpul (Jumlah Halaman)',
+                                font: { weight: 'bold' }
+                            },
+                            ticks: { precision: 0 }
+                        }
+                    }
+                }
+            });
+        }
+
+        let currentActiveType = 'in';
+        function getCurrentDegreeType() {
+            return currentActiveType;
+        }
+
+        function switchDegreeChart(type) {
+            if (!degreeChart || !distData[type]) return;
+            currentActiveType = type;
+
+            ['in', 'out', 'total'].forEach(t => {
+                const btn = document.getElementById('tab-' + t + '-degree');
+                if (btn) {
+                    if (t === type) {
+                        btn.className = 'px-3 py-1 font-semibold rounded-md transition-colors bg-white text-blue-600 shadow-xs';
+                    } else {
+                        btn.className = 'px-3 py-1 font-semibold rounded-md transition-colors text-slate-600 hover:text-slate-900';
+                    }
+                }
+            });
+
+            const target = distData[type];
+            degreeChart.data.labels = target.labels;
+            degreeChart.data.datasets[0].label = target.label;
+            degreeChart.data.datasets[0].data = target.frequencies;
+            degreeChart.data.datasets[0].backgroundColor = target.bgColor;
+            degreeChart.data.datasets[0].borderColor = target.borderColor;
+            degreeChart.update();
+
+            const expElem = document.getElementById('chart-explanation');
+            const summaryElem = document.getElementById('chart-summary-badge');
+            if (expElem) expElem.textContent = target.explanation;
+            if (summaryElem) summaryElem.innerHTML = target.formula;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initDegreeChart();
+            initTablePagination();
+        });
+    {% else %}
+        document.addEventListener('DOMContentLoaded', function() {
+            initTablePagination();
+        });
+    {% endif %}
+
+    // -------------------------------------------------------------
+    // Paginasi & Pencarian Tabel Client-Side
+    // -------------------------------------------------------------
+    let allRows = [];
+    let filteredRows = [];
+    let currentPage = 1;
+    let pageSize = 25;
+
+    function initTablePagination() {
+        const tbody = document.getElementById('nodesTableBody');
+        if (!tbody) return;
+
+        allRows = Array.from(tbody.querySelectorAll('.node-row'));
+        filteredRows = [...allRows];
+        renderTablePage();
+    }
+
+    function filterTable() {
+        const input = document.getElementById('tableFilterInput');
+        const query = (input ? input.value : '').toLowerCase().trim();
+
+        if (!query) {
+            filteredRows = [...allRows];
+        } else {
+            filteredRows = allRows.filter(row => {
+                const id = row.getAttribute('data-id') || '';
+                const url = row.getAttribute('data-url') || '';
+                const title = row.getAttribute('data-title') || '';
+                const domain = row.getAttribute('data-domain') || '';
+                return id.includes(query) || url.includes(query) || title.includes(query) || domain.includes(query);
+            });
+        }
+
+        currentPage = 1;
+        renderTablePage();
+    }
+
+    function changePageSize() {
+        const select = document.getElementById('pageSizeSelect');
+        const val = select ? select.value : '25';
+        if (val === 'all') {
+            pageSize = filteredRows.length || 1;
+        } else {
+            pageSize = parseInt(val, 10);
+        }
+        currentPage = 1;
+        renderTablePage();
+    }
+
+    function renderTablePage() {
+        const tbody = document.getElementById('nodesTableBody');
+        if (!tbody) return;
+
+        allRows.forEach(row => row.style.display = 'none');
+
+        const total = filteredRows.length;
+        if (total === 0) {
+            document.getElementById('tablePaginationInfo').textContent = 'Tidak ada data simpul yang sesuai filter.';
+            document.getElementById('paginationControls').innerHTML = '';
+            return;
+        }
+
+        const totalPages = Math.ceil(total / pageSize);
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        const startIdx = (currentPage - 1) * pageSize;
+        const endIdx = Math.min(startIdx + pageSize, total);
+
+        for (let i = startIdx; i < endIdx; i++) {
+            filteredRows[i].style.display = '';
+            const indexCell = filteredRows[i].querySelector('.row-index');
+            if (indexCell) indexCell.textContent = i + 1;
+        }
+
+        const infoStart = document.getElementById('infoStart');
+        const infoEnd = document.getElementById('infoEnd');
+        const infoTotal = document.getElementById('infoTotal');
+        if (infoStart) infoStart.textContent = startIdx + 1;
+        if (infoEnd) infoEnd.textContent = endIdx;
+        if (infoTotal) infoTotal.textContent = total;
+
+        renderPaginationControls(totalPages);
+    }
+
+    function renderPaginationControls(totalPages) {
+        const container = document.getElementById('paginationControls');
+        if (!container) return;
+
+        if (totalPages <= 1) {
+            container.innerHTML = '';
+            return;
+        }
+
+        let html = '';
+        html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 ${currentPage === 1 ? 'opacity-50 cursor-not-allowed' : ''}" onclick="goToPage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>&laquo;</button>`;
+
+        let startPage = Math.max(1, currentPage - 2);
+        let endPage = Math.min(totalPages, currentPage + 2);
+
+        if (startPage > 1) {
+            html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" onclick="goToPage(1)">1</button>`;
+            if (startPage > 2) html += `<span class="px-1 text-slate-400">...</span>`;
+        }
+
+        for (let p = startPage; p <= endPage; p++) {
+            if (p === currentPage) {
+                html += `<button class="px-2.5 py-1 rounded bg-blue-600 text-white font-bold">${p}</button>`;
+            } else {
+                html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" onclick="goToPage(${p})">${p}</button>`;
+            }
+        }
+
+        if (endPage < totalPages) {
+            if (endPage < totalPages - 1) html += `<span class="px-1 text-slate-400">...</span>`;
+            html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" onclick="goToPage(${totalPages})">${totalPages}</button>`;
+        }
+
+        html += `<button class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 ${currentPage === totalPages ? 'opacity-50 cursor-not-allowed' : ''}" onclick="goToPage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}>&raquo;</button>`;
+
+        container.innerHTML = html;
+    }
+
+    function goToPage(page) {
+        currentPage = page;
+        renderTablePage();
+    }
+
+    let sortDirection = {};
+    function sortTable(columnIndex, isNumeric = false) {
+        sortDirection[columnIndex] = !sortDirection[columnIndex];
+        const dir = sortDirection[columnIndex] ? 1 : -1;
+
+        filteredRows.sort((a, b) => {
+            let valA = a.children[columnIndex].innerText.trim().replace('#', '');
+            let valB = b.children[columnIndex].innerText.trim().replace('#', '');
+
+            if (isNumeric) {
+                return (parseFloat(valA) - parseFloat(valB)) * dir;
+            } else {
+                return valA.localeCompare(valB) * dir;
+            }
+        });
+
+        const tbody = document.getElementById('nodesTableBody');
+        filteredRows.forEach(row => tbody.appendChild(row));
+
+        currentPage = 1;
+        renderTablePage();
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,42 @@
+﻿<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PPW Multi-App Portal</title>
+  <style>
+    :root{--bg:#f6f8fb;--card:#fff;--text:#1e293b;--muted:#5b697c;--navy:#1b365d;--pink:#db2777;--blue:#2563eb;--border:#dbe3ee;}
+    *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);}
+    .wrap{max-width:980px;margin:0 auto;padding:48px 20px;}
+    .badge{display:inline-block;padding:6px 12px;border-radius:999px;background:#eef3f9;color:var(--navy);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+    h1{margin:14px 0 8px;font-size:34px;color:var(--navy)} p.lead{margin:0;color:var(--muted);max-width:720px;line-height:1.7}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:28px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 6px 20px rgba(15,23,42,.05)}
+    .card h2{margin:0 0 8px;font-size:20px;color:var(--navy)} .card p{margin:0 0 18px;color:var(--muted);line-height:1.7;font-size:14px}
+    .btn{display:inline-block;padding:11px 16px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px}
+    .btn-primary{background:linear-gradient(135deg,var(--pink),var(--blue));color:#fff}
+    .btn-secondary{background:#eef3f9;color:var(--navy);border:1px solid #cfdaea}
+    .meta{margin-top:28px;font-size:13px;color:var(--muted)} code{background:#eef2f7;padding:2px 6px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">PPW • Multi-App Deployment</span>
+    <h1>Portal Aplikasi PPW</h1>
+    <p class="lead">Gateway tunggal untuk dua aplikasi Flask: sistem web crawling + PageRank, dan dashboard bibliometrik SLR. Dijalankan melalui Nginx reverse proxy pada satu port.</p>
+    <div class="grid">
+      <div class="card">
+        <h2>Web Crawling &amp; PageRank</h2>
+        <p>Crawling BFS, penyimpanan MySQL, visualisasi graf, analisis jaringan, dan perhitungan PageRank.</p>
+        <a class="btn btn-primary" href="/pagerank/">Buka Aplikasi</a>
+      </div>
+      <div class="card">
+        <h2>Dashboard Bibliometrik SLR</h2>
+        <p>Visualisasi ko-sitasi, sitasi langsung, kopling bibliografis, dan tabel ringkasan hasil SLR.</p>
+        <a class="btn btn-secondary" href="/bibliometrik/">Buka Dashboard</a>
+      </div>
+    </div>
+    <div class="meta">Route: <code>/</code> portal · <code>/pagerank/</code> PageRank · <code>/bibliometrik/</code> Bibliometrik</div>
+  </div>
+</body>
+</html>

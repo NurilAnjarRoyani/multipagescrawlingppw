@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+
+{% block title %}Matriks Ketetanggaan (Adjacency Matrix){% endblock %}
+{% block page_title %}Adjacency Matrix{% endblock %}
+{% block page_subtitle %}Matriks Ketetanggaan Hyperlink Halaman Website (0 & 1){% endblock %}
+
+{% block extra_css %}
+<style>
+    .matrix-table-wrapper {
+        max-height: 480px;
+        overflow: auto;
+    }
+    .matrix-table th, .matrix-table td {
+        min-width: 38px;
+        max-width: 52px;
+        text-align: center;
+        padding: 0.35rem 0.25rem;
+        font-family: monospace;
+        font-size: 0.78rem;
+    }
+    .matrix-table th {
+        background-color: #f1f5f9;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+    .matrix-table th.row-header {
+        position: sticky;
+        left: 0;
+        z-index: 3;
+        background-color: #f1f5f9;
+        text-align: left;
+        min-width: 64px;
+        padding-left: 0.5rem;
+    }
+    .matrix-cell-1 {
+        background-color: #fce7f3 !important;
+        color: #be185d !important;
+        font-weight: 700;
+    }
+    .matrix-cell-0 {
+        color: #94a3b8;
+    }
+    .matrix-cell-loop {
+        background-color: #dbeafe !important;
+        color: #1d4ed8 !important;
+        font-weight: bold;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 1. Toolbar Sesi & Opsi Unduh CSV -->
+    <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <!-- Dropdown Pemilihan Sesi -->
+            <div class="flex items-center gap-2 max-w-md w-full">
+                <span class="text-xs font-bold text-slate-500 whitespace-nowrap">
+                    <i class="bi bi-clock-history"></i> Pilih Sesi:
+                </span>
+                <form method="GET" action="{{ url_for('graph.adjacency_matrix') }}" class="flex-1 m-0">
+                    <select name="session_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" onchange="this.form.submit()">
+                        {% if sessions and sessions|length > 0 %}
+                            {% for s in sessions %}
+                                <option value="{{ s.id }}" {% if selected_session and selected_session.id == s.id %}selected{% endif %}>
+                                    Sesi #{{ s.id }} - {{ s.start_url[:40] }} ({{ s.total_crawled }} Halaman)
+                                </option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="">-- Belum ada sesi tersedia --</option>
+                        {% endif %}
+                    </select>
+                </form>
+            </div>
+
+            <!-- Tombol Ekspor CSV -->
+            <div>
+                {% if selected_session and stats and stats.total_nodes > 0 %}
+                    <a href="{{ url_for('graph.export_adjacency_matrix', session_id=selected_session.id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors no-underline">
+                        <i class="bi bi-filetype-csv"></i> Unduh Matriks Lengkap (CSV)
+                    </a>
+                {% else %}
+                    <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed" disabled>
+                        <i class="bi bi-filetype-csv"></i> Unduh Matriks (CSV)
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Ringkasan Dimensi Matriks (3 Cards) -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Dimensi Matriks</span>
+                <span class="text-2xl font-extrabold text-pink-600 leading-tight">
+                    {{ stats.total_nodes if stats else 0 }} &times; {{ stats.total_nodes if stats else 0 }}
+                </span>
+                <span class="block text-[11px] text-slate-400 mt-1">Baris &times; Kolom (\(N \times N\))</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-lg">
+                <i class="bi bi-grid-3x3"></i>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Total Elemen Bernilai 1</span>
+                <span class="text-2xl font-extrabold text-blue-600 leading-tight">{{ stats.total_edges if stats else 0 }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Jumlah directed edge (\(E\))</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="bi bi-link-45deg"></i>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-xs flex items-center justify-between hover:shadow-md transition-all">
+            <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Network Density</span>
+                <span class="text-2xl font-extrabold text-emerald-600 leading-tight">{{ "%.4f"|format(stats.density) if stats else '0.0000' }}</span>
+                <span class="block text-[11px] text-slate-400 mt-1">Kepadatan relasi graf</span>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="bi bi-pie-chart"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Tabel Matriks Ketetanggaan -->
+    <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                <i class="bi bi-table text-pink-600"></i> Tabel Matriks Ketetanggaan Biner
+            </h2>
+            {% if display_data and display_data.is_truncated %}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                    Cuplikan {{ display_data.displayed_nodes }} &times; {{ display_data.displayed_nodes }} dari total {{ display_data.total_nodes }} Node
+                </span>
+            {% endif %}
+        </div>
+        <div class="p-0">
+            {% if display_data and display_data.total_nodes > 0 %}
+                {% if display_data.is_truncated %}
+                    <div class="p-3 bg-blue-50 border-b border-blue-100 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <i class="bi bi-info-circle-fill text-blue-600 me-1"></i>
+                            Tabel di bawah menampilkan pratinjau <strong>{{ display_data.displayed_nodes }} node pertama</strong> agar responsivitas browser optimal.
+                        </div>
+                        <a href="{{ url_for('graph.export_adjacency_matrix', session_id=selected_session.id) }}" class="inline-flex items-center px-2.5 py-1 rounded bg-blue-600 text-white font-semibold text-[11px] hover:bg-blue-700 no-underline">
+                            Unduh Matriks Penuh (.csv)
+                        </a>
+                    </div>
+                {% endif %}
+
+                <div class="matrix-table-wrapper">
+                    <table class="table-bordered matrix-table w-full mb-0">
+                        <thead>
+                            <tr>
+                                <th class="row-header">Asal \ Tujuan</th>
+                                {% for node in display_data.nodes_info %}
+                                    <th title="#{{ node.page_id }}: {{ node.url }}">
+                                        #{{ node.page_id }}
+                                    </th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in display_data.matrix_slice %}
+                                {% set row_idx = loop.index0 %}
+                                {% set source_node = display_data.nodes_info[row_idx] %}
+                                <tr>
+                                    <th class="row-header" title="#{{ source_node.page_id }}: {{ source_node.url }}">
+                                        #{{ source_node.page_id }}
+                                    </th>
+                                    {% for val in row %}
+                                        {% set col_idx = loop.index0 %}
+                                        {% if val == 1 and row_idx == col_idx %}
+                                            <td class="matrix-cell-loop" title="Self-loop: #{{ source_node.page_id }} -> #{{ source_node.page_id }}">1</td>
+                                        {% elif val == 1 %}
+                                            <td class="matrix-cell-1" title="#{{ source_node.page_id }} -> #{{ display_data.nodes_info[col_idx].page_id }}">1</td>
+                                        {% else %}
+                                            <td class="matrix-cell-0">0</td>
+                                        {% endif %}
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="py-16 text-center">
+                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-xl">
+                        <i class="bi bi-grid-3x3-gap"></i>
+                    </div>
+                    <h3 class="text-sm font-bold text-slate-800 mb-1">Matriks Ketetanggaan Belum Tersedia</h3>
+                    <p class="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                        Sesi crawling yang dipilih belum memiliki data halaman berhasil. Silakan lakukan proses crawling pada menu Web Crawling.
+                    </p>
+                    <a href="{{ url_for('crawling.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors no-underline">
+                        <i class="bi bi-play-circle"></i> Buka Menu Web Crawling
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Footer Keterangan Matematis Matriks -->
+        <div class="p-3 bg-slate-50 border-t border-slate-100 text-xs text-slate-500">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <div><i class="bi bi-arrow-right-circle text-blue-600 me-1"></i> <strong>Baris (i):</strong> Node halaman asal (source page).</div>
+                <div><i class="bi bi-arrow-down-circle text-cyan-600 me-1"></i> <strong>Kolom (j):</strong> Node halaman tujuan (target page).</div>
+                <div><i class="bi bi-check-circle text-emerald-600 me-1"></i> <strong>Nilai:</strong> <code class="bg-slate-200 px-1 py-0.5 rounded font-mono">1</code> relasi ada, <code class="bg-slate-200 px-1 py-0.5 rounded font-mono">0</code> tidak ada.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Tabel Pemetaan Node & Indeks Matriks -->
+    {% if display_data and display_data.nodes_info %}
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2 m-0">
+                    <i class="bi bi-list-ol text-slate-600"></i> Tabel Pemetaan Indeks Node ke Halaman URL
+                </h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    {{ display_data.nodes_info|length }} Node
+                </span>
+            </div>
+            <div class="p-0">
+                <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-50/75 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider sticky top-0 z-10">
+                            <tr>
+                                <th class="py-3 px-4 w-16 text-center">Indeks</th>
+                                <th class="py-3 px-4 w-24 text-center">Page ID</th>
+                                <th class="py-3 px-4">URL Halaman</th>
+                                <th class="py-3 px-4 w-40">Domain</th>
+                                <th class="py-3 px-4">Judul Halaman</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                            {% for n in display_data.nodes_info %}
+                                <tr class="hover:bg-slate-50/60 transition-colors">
+                                    <td class="py-3 px-4 text-center font-bold text-slate-400">[{{ n.index }}]</td>
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-600 text-white">#{{ n.page_id }}</span>
+                                    </td>
+                                    <td class="py-3 px-4 font-mono font-medium text-slate-900 truncate max-w-xs">
+                                        <a href="{{ n.url }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:text-blue-700 hover:underline no-underline inline-flex items-center gap-1">
+                                            <span>{{ n.url }}</span>
+                                            <i class="bi bi-box-arrow-up-right text-[10px]"></i>
+                                        </a>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                                            {{ n.domain }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-4 text-slate-600 truncate max-w-xs" title="{{ n.title }}">
+                                        {{ n.title }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

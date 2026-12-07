@@ -1,0 +1,808 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analisis Bibliometrik SLR — Jamu Tradisional, LSTM &amp; GRU</title>
+  <script>const BASE = {{ request.script_root|tojson }};</script>
+  <script src="{{ request.script_root }}/assets/plotly.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --border: #d8e0ea;
+      --navy: #1b365d;
+      --navy-soft: #eef3f9;
+      --accent: #8c2d19;
+      --text: #1e293b;
+      --muted: #5b697c;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 2px solid var(--navy);
+      padding: 18px 28px 0 28px;
+    }
+
+    .header-top {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .subtitle {
+      margin: 4px 0 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .header-meta {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--navy);
+    }
+
+    .meta-pill {
+      background: var(--navy-soft);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    nav.tabs {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      padding: 10px 18px;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-radius: 5px 5px 0 0;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .tab-btn:hover {
+      background: var(--navy-soft);
+      color: var(--navy);
+    }
+
+    .tab-btn.active {
+      background: var(--bg);
+      color: var(--navy);
+      border-color: var(--border);
+      border-bottom: 2px solid var(--bg);
+      margin-bottom: -2px;
+    }
+
+    main {
+      max-width: 1380px;
+      margin: 22px auto;
+      padding: 0 28px 40px 28px;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
+    }
+
+    .kpi-label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-family: var(--serif);
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--navy);
+      margin: 4px 0;
+    }
+
+    .kpi-note {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .graph-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .grid-2, .graph-layout { grid-template-columns: 1fr; }
+    }
+
+    h2 {
+      margin: 0 0 10px 0;
+      font-family: var(--serif);
+      font-size: 17px;
+      color: var(--navy);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+
+    .controls-bar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+    }
+
+    .controls-bar label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      border: 1px solid #c3cddb;
+      border-radius: 4px;
+      padding: 5px 8px;
+      font-size: 13px;
+      font-family: var(--sans);
+      color: var(--text);
+      background: #fff;
+    }
+
+    .btn {
+      background: var(--navy);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover { background: #142847; }
+    .btn-secondary {
+      background: #fff;
+      color: var(--navy);
+      border: 1px solid var(--navy);
+    }
+    .btn-secondary:hover { background: var(--navy-soft); }
+
+    .cluster-panel {
+      max-height: 670px;
+      overflow-y: auto;
+    }
+
+    .cluster-item {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 10px;
+      margin-bottom: 10px;
+      background: #fbfcfd;
+    }
+
+    .cluster-item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+
+    .cluster-samples {
+      margin: 6px 0 0 0;
+      padding-left: 16px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .cluster-item input[type="text"] {
+      width: 100%;
+    }
+
+    .status-msg {
+      font-size: 12px;
+      color: #166534;
+      margin-top: 6px;
+      min-height: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--navy-soft);
+      color: var(--navy);
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    tr:hover td { background: #f8fafc; }
+
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 540px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .alert-box {
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      color: #9a3412;
+      padding: 16px;
+      border-radius: 6px;
+    }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div>
+        <div class="eyebrow">Tinjauan Pustaka Sistematis &amp; Analisis Bibliometrik</div>
+        <h1>Pemetaan Riset Klasifikasi Multi-Label Jamu dan Tanaman Obat (LSTM vs GRU)</h1>
+        <p class="subtitle">Analisis Sitasi Langsung, Ko-sitasi, dan Kopling Bibliografis (Scopus 2021–2026)</p>
+      </div>
+      <div class="header-meta">
+        <span class="meta-pill">Korpus: {{ total_corpus }} Jurnal</span>
+        <span class="meta-pill">Jurnal dengan Referensi: {{ summary.get('total_papers', 0) }}</span>
+        <span class="meta-pill">Referensi Unik: {{ summary.get('total_unique_refs', 0) }}</span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="ringkasan">1. Ringkasan</button>
+      <button class="tab-btn" data-tab="ko-sitasi">2. Peta Ko-sitasi</button>
+      <button class="tab-btn" data-tab="sitasi-langsung">3. Jaringan Sitasi</button>
+      <button class="tab-btn" data-tab="kopling">4. Kopling Bibliografis</button>
+      <button class="tab-btn" data-tab="tabel">5. Tabel</button>
+    </nav>
+  </header>
+
+  <main>
+    {% if not data_ready %}
+    <div class="alert-box">
+      <strong>Data graf belum ditemukan.</strong> Jalankan terlebih dahulu skrip Tahap 3 dan Tahap 4:
+      <code>python .\1_skrip_python\ekstrak_referensi.py</code> lalu
+      <code>python .\1_skrip_python\analisis_graf.py</code>.
+    </div>
+    {% else %}
+
+    <!-- TAB 1: RINGKASAN -->
+    <section id="tab-ringkasan" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Sitasi Langsung</div>
+          <div class="kpi-value">{{ summary.sitasi_langsung.nodes }} simpul</div>
+          <div class="kpi-note">
+            {{ summary.sitasi_langsung.edges }} sisi | Density {{ "%.4f"|format(summary.sitasi_langsung.density) }} |
+            Modularity {{ "%.4f"|format(summary.sitasi_langsung.modularity) }} ({{ summary.sitasi_langsung.num_clusters }} klaster)
+          </div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Peta Ko-sitasi (k&gt;={{ summary.ko_sitasi.min_cited_k }}, w&gt;={{ summary.ko_sitasi.min_cocite_w }})</div>
+          <div class="kpi-value">{{ summary.ko_sitasi.nodes }} simpul</div>
+          <div class="kpi-note">
+            {{ summary.ko_sitasi.edges }} sisi | Density {{ "%.4f"|format(summary.ko_sitasi.density) }} |
+            Modularity {{ "%.4f"|format(summary.ko_sitasi.modularity) }} ({{ summary.ko_sitasi.num_clusters }} klaster)
+          </div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Kopling Bibliografis (s&gt;={{ summary.kopling_bibliografis.min_shared }})</div>
+          <div class="kpi-value">{{ summary.kopling_bibliografis.nodes }} simpul</div>
+          <div class="kpi-note">
+            {{ summary.kopling_bibliografis.edges }} sisi | Density {{ "%.4f"|format(summary.kopling_bibliografis.density) }} |
+            Modularity {{ "%.4f"|format(summary.kopling_bibliografis.modularity) }} ({{ summary.kopling_bibliografis.num_clusters }} klaster)
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div id="chart-year"></div>
+        </div>
+        <div class="card">
+          <div id="chart-sensitivity"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Top 10 Referensi Ko-sitasi Tertinggi</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Peringkat</th>
+                  <th>Judul Referensi</th>
+                  <th class="num">Tahun</th>
+                  <th class="num">Dikutip</th>
+                  <th class="num">Weighted Deg.</th>
+                  <th class="num">Betweenness</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for r in top_refs %}
+                <tr>
+                  <td>{{ r.rank }}</td>
+                  <td>{{ r.title or r.id }}</td>
+                  <td class="num">{{ r.year }}</td>
+                  <td class="num">{{ r.cited_count }}</td>
+                  <td class="num">{{ r.weighted_degree }}</td>
+                  <td class="num">{{ r.betweenness }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Uji Ketahanan Ambang Ko-sitasi</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">Min Dikutip (k)</th>
+                  <th class="num">Min Ko-sitasi (w)</th>
+                  <th class="num">Simpul</th>
+                  <th class="num">Sisi</th>
+                  <th class="num">Density</th>
+                  <th class="num">Klaster</th>
+                  <th class="num">Modularity</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in sens_rows %}
+                <tr>
+                  <td class="num">{{ s.min_cited_k }}</td>
+                  <td class="num">{{ s.min_cocite_w }}</td>
+                  <td class="num">{{ s.nodes }}</td>
+                  <td class="num">{{ s.edges }}</td>
+                  <td class="num">{{ s.density }}</td>
+                  <td class="num">{{ s.num_clusters }}</td>
+                  <td class="num">{{ s.modularity }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PETA KO-SITASI -->
+    <section id="tab-ko-sitasi" class="tab-panel">
+      <div class="controls-bar">
+        <label>Maks. Simpul:
+          <select id="cocite-max">
+            <option value="80">80 teratas</option>
+            <option value="150">150 teratas</option>
+            <option value="250" selected>Semua (maks 250)</option>
+          </select>
+        </label>
+        <label>Min. Bobot Sisi (w):
+          <input type="number" id="cocite-minw" value="1" min="1" max="20" style="width: 70px;">
+        </label>
+        <label>Filter Klaster:
+          <select id="cocite-cluster"><option value="all">Semua Klaster</option></select>
+        </label>
+        <label><input type="checkbox" id="cocite-labels"> Tampilkan label simpul</label>
+        <button class="btn" onclick="loadGraph('ko_sitasi')">Perbarui Graf</button>
+        <span id="cocite-stats" class="kpi-note"></span>
+      </div>
+      <div class="graph-layout">
+        <div class="card"><div id="plot-ko_sitasi"></div></div>
+        <div class="card cluster-panel">
+          <h2>Penamaan Klaster Ko-sitasi</h2>
+          <p class="kpi-note">Beri nama tema akademik untuk setiap klaster Louvain lalu klik Simpan.</p>
+          <div id="clusters-ko_sitasi"></div>
+          <button class="btn" onclick="saveClusters('ko_sitasi')">Simpan Nama Klaster</button>
+          <div id="status-ko_sitasi" class="status-msg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: JARINGAN SITASI LANGSUNG -->
+    <section id="tab-sitasi-langsung" class="tab-panel">
+      <div class="controls-bar">
+        <label>Tampilkan Simpul Teratas:
+          <select id="direct-max">
+            <option value="80">80 simpul</option>
+            <option value="150" selected>150 simpul</option>
+            <option value="300">300 simpul</option>
+            <option value="500">500 simpul</option>
+          </select>
+        </label>
+        <label>Filter Klaster:
+          <select id="direct-cluster"><option value="all">Semua Klaster</option></select>
+        </label>
+        <label><input type="checkbox" id="direct-labels"> Tampilkan label simpul</label>
+        <button class="btn" onclick="loadGraph('sitasi_langsung')">Perbarui Graf</button>
+        <span id="direct-stats" class="kpi-note"></span>
+      </div>
+      <div class="graph-layout">
+        <div class="card">
+          <div id="plot-sitasi_langsung"></div>
+          <p class="kpi-note" style="margin: 8px 0 0 0;">
+            Bentuk penanda: Wajik = Jurnal pengutip | Lingkaran = Referensi | Bintang = Keduanya.
+          </p>
+        </div>
+        <div class="card cluster-panel">
+          <h2>Penamaan Klaster Sitasi</h2>
+          <p class="kpi-note">Nama klaster akan diperbarui di legenda dan tooltip graf.</p>
+          <div id="clusters-sitasi_langsung"></div>
+          <button class="btn" onclick="saveClusters('sitasi_langsung')">Simpan Nama Klaster</button>
+          <div id="status-sitasi_langsung" class="status-msg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: KOPLING BIBLIOGRAFIS -->
+    <section id="tab-kopling" class="tab-panel">
+      <div class="controls-bar">
+        <label>Maks. Simpul:
+          <select id="coupling-max">
+            <option value="40">40 teratas</option>
+            <option value="250" selected>Semua jurnal</option>
+          </select>
+        </label>
+        <label>Min. Referensi Bersama:
+          <input type="number" id="coupling-minw" value="1" min="1" max="50" style="width: 70px;">
+        </label>
+        <label>Filter Klaster:
+          <select id="coupling-cluster"><option value="all">Semua Klaster</option></select>
+        </label>
+        <label><input type="checkbox" id="coupling-labels"> Tampilkan label simpul</label>
+        <button class="btn" onclick="loadGraph('kopling_bibliografis')">Perbarui Graf</button>
+        <span id="coupling-stats" class="kpi-note"></span>
+      </div>
+      <div class="graph-layout">
+        <div class="card"><div id="plot-kopling_bibliografis"></div></div>
+        <div class="card cluster-panel">
+          <h2>Penamaan Klaster Kopling</h2>
+          <p class="kpi-note">Kelompok jurnal yang memiliki kesamaan daftar pustaka.</p>
+          <div id="clusters-kopling_bibliografis"></div>
+          <button class="btn" onclick="saveClusters('kopling_bibliografis')">Simpan Nama Klaster</button>
+          <div id="status-kopling_bibliografis" class="status-msg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: TABEL -->
+    <section id="tab-tabel" class="tab-panel">
+      <div class="controls-bar">
+        <label>Pilih Tabel:
+          <select id="table-select" onchange="loadTable()">
+            <option value="peringkat_ko_sitasi">Peringkat Ko-sitasi Referensi</option>
+            <option value="ko_sitasi">Simpul Graf Ko-sitasi</option>
+            <option value="kopling_bibliografis">Simpul Kopling Bibliografis</option>
+            <option value="sitasi_langsung">Simpul Sitasi Langsung</option>
+            <option value="uji_ambang">Uji Ketahanan Ambang</option>
+            <option value="korpus">Korpus Jurnal (hasil_gabungan.csv)</option>
+          </select>
+        </label>
+        <label>Cari:
+          <input type="text" id="table-search" placeholder="Ketik judul, DOI, atau klaster..." oninput="filterAndRenderTable()">
+        </label>
+        <span id="table-count" class="kpi-note"></span>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table id="data-table">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="page-info"></span>
+          <div>
+            <button class="btn btn-secondary" onclick="changePage(-1)">Sebelumnya</button>
+            <button class="btn btn-secondary" onclick="changePage(1)">Berikutnya</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <script>
+    const DATA_READY = {{ 'true' if data_ready else 'false' }};
+    const YEAR_FIG = {{ year_fig_json | safe }};
+    const SENS_FIG = {{ sens_fig_json | safe }};
+
+    const loadedTabs = new Set(['ringkasan']);
+    let tableRows = [];
+    let filteredRows = [];
+    let tableCols = [];
+    let currentPage = 1;
+    const PAGE_SIZE = 50;
+    let sortCol = null;
+    let sortAsc = false;
+
+    const GRAPH_UI = {
+      ko_sitasi: { max: 'cocite-max', minw: 'cocite-minw', cluster: 'cocite-cluster', labels: 'cocite-labels', stats: 'cocite-stats' },
+      sitasi_langsung: { max: 'direct-max', minw: null, cluster: 'direct-cluster', labels: 'direct-labels', stats: 'direct-stats' },
+      kopling_bibliografis: { max: 'coupling-max', minw: 'coupling-minw', cluster: 'coupling-cluster', labels: 'coupling-labels', stats: 'coupling-stats' },
+    };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        const tabId = btn.dataset.tab;
+        document.getElementById('tab-' + tabId).classList.add('active');
+
+        if (!DATA_READY) return;
+        if (tabId === 'ko-sitasi' && !loadedTabs.has(tabId)) {
+          loadedTabs.add(tabId);
+          loadGraph('ko_sitasi');
+        } else if (tabId === 'sitasi-langsung' && !loadedTabs.has(tabId)) {
+          loadedTabs.add(tabId);
+          loadGraph('sitasi_langsung');
+        } else if (tabId === 'kopling' && !loadedTabs.has(tabId)) {
+          loadedTabs.add(tabId);
+          loadGraph('kopling_bibliografis');
+        } else if (tabId === 'tabel' && !loadedTabs.has(tabId)) {
+          loadedTabs.add(tabId);
+          loadTable();
+        }
+        window.dispatchEvent(new Event('resize'));
+      });
+    });
+
+    if (DATA_READY) {
+      if (YEAR_FIG) Plotly.newPlot('chart-year', YEAR_FIG.data, YEAR_FIG.layout, { responsive: true });
+      if (SENS_FIG) Plotly.newPlot('chart-sensitivity', SENS_FIG.data, SENS_FIG.layout, { responsive: true });
+    }
+
+    async function loadGraph(graphKey) {
+      const ui = GRAPH_UI[graphKey];
+      const maxNodes = document.getElementById(ui.max).value;
+      const minW = ui.minw ? document.getElementById(ui.minw).value : 1;
+      const clusterEl = document.getElementById(ui.cluster);
+      const clusterVal = clusterEl.value;
+      const labelsVal = document.getElementById(ui.labels).checked ? '1' : '0';
+
+      const url = `${BASE}/api/graph/${graphKey}?max_nodes=${maxNodes}&min_weight=${minW}&cluster=${encodeURIComponent(clusterVal)}&labels=${labelsVal}`;
+      const res = await fetch(url);
+      const payload = await res.json();
+
+      if (payload.figure) {
+        Plotly.react(`plot-${graphKey}`, payload.figure.data, payload.figure.layout, { responsive: true });
+      }
+      document.getElementById(ui.stats).textContent =
+        `Menampilkan ${payload.stats.shown_nodes}/${payload.stats.total_nodes} simpul, ` +
+        `${payload.stats.shown_edges}/${payload.stats.total_edges} sisi`;
+
+      populateClusterFilter(clusterEl, payload.clusters, clusterVal);
+      renderClusterEditor(graphKey, payload.clusters);
+    }
+
+    function populateClusterFilter(selectEl, clusters, currentVal) {
+      const opts = ['<option value="all">Semua Klaster</option>'];
+      clusters.forEach(c => {
+        opts.push(`<option value="${c.cluster_id}">${escapeHtml(c.display_name)} (${c.count})</option>`);
+      });
+      selectEl.innerHTML = opts.join('');
+      if ([...selectEl.options].some(o => o.value === currentVal)) {
+        selectEl.value = currentVal;
+      }
+    }
+
+    function renderClusterEditor(graphKey, clusters) {
+      const container = document.getElementById(`clusters-${graphKey}`);
+      container.innerHTML = clusters.map(c => `
+        <div class="cluster-item">
+          <div class="cluster-item-head">
+            <span>Klaster ${c.cluster_id}</span>
+            <span>${c.count} simpul</span>
+          </div>
+          <input type="text" data-cid="${c.cluster_id}" value="${escapeAttr(c.custom_name)}"
+                 placeholder="Beri nama klaster ${c.cluster_id}...">
+          <ul class="cluster-samples">
+            ${c.samples.map(s => `<li>${escapeHtml(s)}</li>`).join('')}
+          </ul>
+        </div>
+      `).join('');
+    }
+
+    async function saveClusters(graphKey) {
+      const container = document.getElementById(`clusters-${graphKey}`);
+      const names = {};
+      container.querySelectorAll('input[data-cid]').forEach(inp => {
+        names[inp.dataset.cid] = inp.value;
+      });
+      const res = await fetch(`${BASE}/api/cluster-names`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ graph_key: graphKey, names }),
+      });
+      const statusEl = document.getElementById(`status-${graphKey}`);
+      if (res.ok) {
+        statusEl.textContent = 'Nama klaster disimpan. Memperbarui tampilan graf...';
+        await loadGraph(graphKey);
+        if (loadedTabs.has('tabel')) await loadTable();
+        setTimeout(() => { statusEl.textContent = ''; }, 2500);
+      } else {
+        statusEl.textContent = 'Gagal menyimpan nama klaster.';
+      }
+    }
+
+    async function loadTable() {
+      const key = document.getElementById('table-select').value;
+      const res = await fetch(`${BASE}/api/table/${key}`);
+      const data = await res.json();
+      tableRows = data.rows || [];
+      const hiddenCols = new Set(['abstract', 'abstract_source', 'source_id']);
+      tableCols = tableRows.length ? Object.keys(tableRows[0]).filter(c => !hiddenCols.has(c)) : [];
+      sortCol = null;
+      currentPage = 1;
+      filterAndRenderTable();
+    }
+
+    function filterAndRenderTable() {
+      const q = document.getElementById('table-search').value.trim().toLowerCase();
+      filteredRows = q
+        ? tableRows.filter(r => Object.values(r).some(v => String(v || '').toLowerCase().includes(q)))
+        : [...tableRows];
+      if (sortCol) {
+        filteredRows.sort((a, b) => {
+          const va = a[sortCol] ?? '';
+          const vb = b[sortCol] ?? '';
+          const na = Number(va), nb = Number(vb);
+          if (!Number.isNaN(na) && !Number.isNaN(nb) && va !== '' && vb !== '') {
+            return sortAsc ? na - nb : nb - na;
+          }
+          return sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+        });
+      }
+      currentPage = 1;
+      renderTablePage();
+    }
+
+    function sortByColumn(col) {
+      if (sortCol === col) {
+        sortAsc = !sortAsc;
+      } else {
+        sortCol = col;
+        sortAsc = false;
+      }
+      filterAndRenderTable();
+    }
+
+    function changePage(delta) {
+      const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+      currentPage = Math.min(totalPages, Math.max(1, currentPage + delta));
+      renderTablePage();
+    }
+
+    function renderTablePage() {
+      const table = document.getElementById('data-table');
+      const thead = table.querySelector('thead');
+      const tbody = table.querySelector('tbody');
+
+      thead.innerHTML = '<tr>' + tableCols.map(c =>
+        `<th onclick="sortByColumn('${c}')">${escapeHtml(c)}${sortCol === c ? (sortAsc ? ' [naik]' : ' [turun]') : ''}</th>`
+      ).join('') + '</tr>';
+
+      const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const slice = filteredRows.slice(start, start + PAGE_SIZE);
+
+      tbody.innerHTML = slice.map(r =>
+        '<tr>' + tableCols.map(c => `<td>${escapeHtml(String(r[c] ?? ''))}</td>`).join('') + '</tr>'
+      ).join('');
+
+      document.getElementById('table-count').textContent = `${filteredRows.length} baris ditemukan`;
+      document.getElementById('page-info').textContent = `Halaman ${currentPage} dari ${totalPages}`;
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function escapeAttr(s) {
+      return escapeHtml(s).replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
